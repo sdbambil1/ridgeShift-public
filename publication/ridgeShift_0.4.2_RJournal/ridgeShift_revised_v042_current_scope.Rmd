@@ -537,9 +537,7 @@ paper_table <- function(x, ...) {
 
 # Introduction {#sec-introduction}
 
-An updated prediction model need not perform better than the original model when applied to a new population.
-For example, a change in the conditional response mean by a constant may require only an adjustment to the intercept, whereas changes in the regression coefficients may warrant re-estimation.
-In either case, the availability of target observations does not establish whether updating is preferable to retention.
+An updated prediction model can perform worse than the model it replaces. A constant change in the conditional response mean may call for an intercept recalibration, whereas a change in the regression coefficients may call for re-estimation. In both cases, target observations identify what can be estimated; they do not determine whether the update should be adopted.
 
 Several procedures have been developed for updating prediction models, including recalibration, coefficient adjustment, and model combination [@Su2018].
 Transfer-learning methods also incorporate information from existing models or related populations into target estimation.
@@ -551,11 +549,7 @@ These methods provide different ways of constructing target predictors.
 Selecting an updating procedure is an established statistical problem. Closed testing has been used to choose the extent of logistic-model updating while limiting unnecessary model revision [@Vergouwe2017]. Bootstrap-based updating procedures also incorporate uncertainty in the estimated predictive performance of alternative updates [@Davis2019]. The present investigation considers a different selection mechanism, but does not treat conservative updating itself as a new statistical principle.
 The allocation of observations between estimation and validation has also been investigated in the model-selection literature [@LarsenGoutte1999]. Finite-sample oracle inequalities for validation-based hyperparameter selection further characterize the predictive cost of selecting a fitted model using limited validation information [@FengSimon2020]. Our interest is in how these considerations interact when an existing predictor can be retained or replaced using a limited target-sample budget.
 
-A separate problem arises when the number of labeled target observations is limited.
-Some observations must be used to construct candidate predictors and others to compare them.
-Increasing the adaptation sample may improve candidate estimation but reduce the precision of the validation-risk estimates.
-Consequently, an allocation that produces better candidates need not produce a better selected predictor.
-This problem is related to the variability of finite-sample model-selection criteria discussed by @CawleyTalbot2010.
+The decision is harder when labeled target observations are scarce. The same target sample must support candidate construction and comparison. Moving observations into adaptation can improve a candidate while making the validation comparison noisier. An allocation can therefore produce better candidates and still produce a worse selected predictor. This is the finite-sample selection problem described by @CawleyTalbot2010, with an additional allocation decision.
 
 Existing R packages provide many of the operations required for model updating.
 The glmnet package implements regularized regression paths [@Friedman2010].
@@ -2126,11 +2120,7 @@ This application concerns geographical transfer between two neighborhoods and a 
 
 # Discussion and Conclusions {#sec-discussion}
 
-The benefit of additional adaptation observations must be assessed in terms of the predictor eventually selected.
-The fixed-allocation experiments illustrate this difficulty.
-Smaller adaptation fractions generally yield lower prediction risk when target observations are scarce.
-Under coefficient shift, however, some larger-sample comparisons favor allocating more observations to estimation.
-The results do not support a common allocation across the investigated settings, nor do they establish a consistent advantage for adaptive allocation.
+Additional adaptation observations help only if the predictor selected after validation improves. In the fixed-allocation experiments, smaller adaptation fractions often performed better when the target sample was small, but some coefficient-shift configurations favored allocating more observations to estimation. No single fraction was best across the investigated settings, and adaptive allocation did not have a consistent advantage.
 
 The regret decomposition helps explain the limited gains observed under adaptive allocation.
 In all investigated adaptive configurations, mean selection regret exceeds mean allocation regret.
@@ -2142,7 +2132,7 @@ The practical choice between the two rules depends on how these errors are value
 The numerical comparisons support the implementation under common estimation objectives and tuning specifications.
 Reusing the singular-value decomposition avoids repeated matrix factorizations along a Gaussian ridge path, but the observed computational performance does not consistently favor ridgeShift.
 The historical Q6 qualifications show that agreement in predictions or objective values does not by itself certify coefficient accuracy under severe scale imbalance. The authenticated 0.4.2 verification confirms substantially smaller forward and backward errors for equilibrated QR in the tested scale-imbalance fixture, while leaving the production SVD solver unchanged and making no universal solver claim.
-The binomial workflow, in particular, requires further computational improvement.
+The binomial workflow passed the numerical-equivalence checks, but its cost increased more sharply with predictor dimension and penalty-grid length. The package is therefore a decision and verification workflow, not a uniformly faster replacement for established solvers.
 The package is intended to support the investigation of updating decisions using established estimation methods rather than to provide a uniformly faster alternative to existing solvers.
 
 The simulation results are conditional on the specified regression relationships, candidate procedures, and allocation fractions.
