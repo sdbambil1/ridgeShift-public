@@ -1,0 +1,9 @@
+.Rhistory
+.Rproj.user/
+.DS_Store
+*.Rcheck/
+*.log
+*.aux
+*.bbl
+*.blg
+*.out

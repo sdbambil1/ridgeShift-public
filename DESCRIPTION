@@ -1,0 +1,86 @@
+Package: ridgeShift
+Type: Package
+Title: Regularized Regression Model Updating under Distribution Shift
+Version: 0.4.2
+Description: Compares linear ridge
+    regression updating strategies
+    when labeled target
+    observations are limited.
+    Provides five candidate
+    strategies, adaptation and
+    selection-validation
+    allocation, ordinary, explicit,
+    chronological and grouped
+    validation, reproducible
+    randomization, paired
+    validation-loss covariance
+    diagnostics, allocation
+    sensitivity, population-risk
+    evaluation under supplied
+    linear-model parameters,
+    statistical reporting and
+    reproducibility auditing.
+    Supports restricted external
+    Gaussian source models,
+    source-information-dependent
+    candidate eligibility,
+    compatible source ridge paths
+    and prediction-only updating.
+    Provides descriptive predictor,
+    dependence, marginal
+    extrapolation, prediction,
+    residual, subgroup and optional
+    held-out domain
+    distinguishability diagnostics.
+    Provides sequential Gaussian
+    model maintenance with explicit
+    chronological information
+    availability, delayed
+    responses, model lineage and
+    independent descriptive
+    assessment across maintenance
+    periods. Supports binary
+    logistic ridge updating with
+    proper scoring rules,
+    information-aware candidate
+    eligibility, calibration,
+    discrimination and
+    chronological binary model
+    maintenance. Supports optional fixed-alpha Gaussian and binary
+    LASSO and Elastic Net estimation via glmnet for cross-sectional updating.
+Encoding: UTF-8
+Authors@R: c(person("Silas",
+    "Bambil", email =
+    "sdbambil98@gmail.com", role =
+    c("aut", "cre", "cph")),
+    person("Shudeshna", "Nandy",
+    email =
+    "snandy3@student.gsu.edu", role
+    = c("aut", "cph")),
+    person("Yasmeen", "Babagana",
+    email =
+    "ybabagana1@student.gsu.edu",
+    role = c("aut", "cph")))
+License: MIT + file LICENSE
+Suggests: ragg, knitr, rmarkdown, testthat, readxl, glmnet
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Imports: utils, tools, parallel, stats, graphics, grDevices
+RoxygenNote: 7.3.3
+NeedsCompilation: no
+Collate: 'allocation-size.R' 'audit.R' 'compare-risk-display.R'
+        'compare-risk-plot.R' 'compare-risk.R' 'display.R' 'input.R'
+        'plot-device-layout.R' 'predict.R' 'read_data.R' 'report.R'
+        'risk.R' 'selection.R' 'sensitivity-display.R'
+        'sensitivity-plot.R' 'sensitivity.R' 'update-core.R'
+        'update-plot.R' 'update.R' 'validate_data.R'
+        'zz_ridgeShift_academic_plots.R' 'q7-validation.R'
+        'q7-randomization.R' 'q7-uncertainty.R' 'q7-numerics.R'
+        'q7-interface.R' 'd1-stability.R' 'd2-source-model.R'
+        'd3-shift.R' 'd4-maintenance.R' 'd5-binomial.R' 'd6-regularization.R'
+Author: Silas Bambil [aut, cre,
+    cph], Shudeshna Nandy [aut,
+    cph], Yasmeen Babagana [aut,
+    cph]
+Maintainer: Silas Bambil
+ <sdbambil98@gmail.com>

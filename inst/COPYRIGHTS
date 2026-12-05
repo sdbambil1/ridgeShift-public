@@ -1,0 +1,56 @@
+THIRD-PARTY COPYRIGHT AND LICENSING NOTICES
+
+ridgeShift includes rendering material in its four
+distributed HTML vignettes generated using R Markdown.
+
+Affected distributed documents:
+  inst/doc/advanced-validation.html
+  inst/doc/applied-workflows.html
+  inst/doc/dependence-diagnostics.html
+  inst/doc/getting-started.html
+
+Retained R Markdown rendering material:
+  - Header attribute compatibility JavaScript.
+  - Basic HTML template stylesheet.
+  - Code-overflow template declarations.
+  - Syntax-highlighting compatibility JavaScript.
+  - Vignette presentation stylesheet.
+  - MathJax loading template JavaScript.
+
+Authenticated reference distribution: rmarkdown 2.32.
+The historical rendering-tool version is not independently asserted.
+
+Upstream sources:
+https://raw.githubusercontent.com/rstudio/rmarkdown/v2.32/inst/COPYING
+https://raw.githubusercontent.com/rstudio/rmarkdown/v2.32/inst/rmd/h/pandoc/header-attrs.js
+https://raw.githubusercontent.com/rstudio/rmarkdown/v2.32/inst/rmd/h/default.html
+https://raw.githubusercontent.com/rstudio/rmarkdown/v2.32/inst/rmarkdown/templates/html_vignette/resources/vignette.css
+
+The MathJax loading template references an external resource.
+The MathJax library itself is not embedded in these vignettes.
+
+The following upstream MIT notice accompanies the retained
+R Markdown rendering material. It does not replace the
+license governing ridgeShift's original package-authored material.
+
+MIT License
+
+Copyright (c) 2014-2026 Posit Software, PBC
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

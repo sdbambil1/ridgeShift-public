@@ -1,0 +1,2849 @@
+---
+title: 'ridgeShift: Model Updating, Selection and Target-Sample Allocation in R'
+abstract: >-
+  Updating a prediction model under distribution shift requires deciding not only how to estimate a target predictor but also whether the resulting predictor should replace the existing model.
+  When labeled target observations are limited, candidate estimation and model selection compete for the same information.
+  We introduce ridgeShift, an R package that brings these decisions into a common statistical and computational framework.
+  The package integrates regularized model updating, validation-based selection, and adaptation--validation allocation.
+  Using exact Gaussian prediction risk, we decompose excess risk into components attributable to allocating target observations and selecting among fitted predictors.
+  Simulation studies reveal that constructing better candidate predictors does not necessarily lead to better updating decisions.
+  Model selection, rather than allocation, accounts for the larger share of mean excess risk across the investigated adaptive configurations.
+  Conservative selection can also reduce the severity of unfavorable decisions despite identifying minimum-risk candidates less frequently, although more beneficial updates are missed.
+  Numerical comparisons establish agreement with independently implemented numerical references, while worked examples demonstrate updating under different source-information and chronological constraints.
+  The principal contribution of ridgeShift is to make the quality of model-updating decisions an explicit object of statistical investigation, rather than evaluating updating procedures solely through the predictive performance of their fitted models.
+author:
+- name: Silas Bambil
+  orcid: 0009-0002-5110-8102
+  affiliation: Georgia State University
+  address: Atlanta, Georgia, United States
+- name: Shudeshna Nandy
+  orcid: 0009-0003-0071-971X
+  affiliation: Georgia State University
+  address: Atlanta, Georgia, United States
+- name: Yasmeen Babagana
+  orcid: 0009-0001-9269-3427
+  affiliation: Georgia State University
+  address: Atlanta, Georgia, United States
+date: '2026-12-03'
+bibliography: RJreferences-v042.bib
+reference-section-title: References
+header-includes:
+- |
+  % RS-FINAL-LAYOUT
+  \usepackage{etoolbox}
+  \AtBeginDocument{%
+    \fancyhf{}%
+    \fancyheadoffset{0pt}%
+    \fancyfootoffset{0pt}%
+    \fancyfoot[C]{\thepage}%
+    \renewcommand{\headrulewidth}{0pt}%
+    \renewcommand{\footrulewidth}{0pt}%
+    \pagestyle{fancy}%
+  }
+  \BeforeBeginEnvironment{verbatim}{%
+    \par\noindent\begin{minipage}{\linewidth}%
+  }
+  \AfterEndEnvironment{verbatim}{%
+    \end{minipage}\par
+  }
+  \newif\ifRSAddressPrinted
+  \let\RSOriginalAddress\address
+  \renewcommand{\address}[1]{%
+    \ifRSAddressPrinted
+    \else
+      \global\RSAddressPrintedtrue
+      \par\Needspace{5\baselineskip}%
+      \RSOriginalAddress{%
+        Silas Bambil, Shudeshna Nandy, and Yasmeen Babagana\\
+        Georgia State University\\
+        Atlanta, Georgia, United States%
+      }\par
+    \fi
+  }
+  \renewcommand{\bibsection}{%
+    \par\Needspace{5\baselineskip}%
+    \pdfbookmark[1]{References}{rs-bm-references}%
+    \section*{References}%
+  }
+
+- |
+  \newcommand{\RSStandaloneAbstract}[1]{%
+    \small\par\noindent\textbf{Abstract}\par\nobreak\smallskip
+    \noindent #1\par
+  }
+  \AtBeginDocument{\let\abstract\RSStandaloneAbstract}
+- \usepackage{inconsolata}
+- \usepackage{mathpazo}
+- \usepackage{needspace}
+- \usepackage{adjustbox}
+- \usepackage{booktabs}
+- \usepackage{float}
+- \usepackage{placeins}
+- |
+  \makeatletter
+  \@ifundefined{c@none}{\newcounter{none}}{}
+  \makeatother
+  \usepackage{orcidlink}
+  \AtBeginDocument{%
+    \let\RSOriginalMakeTitle\maketitle
+    \renewcommand{\maketitle}{%
+      \author{by Silas Bambil\,\orcidlink{0009-0002-5110-8102},
+        Shudeshna Nandy\,\orcidlink{0009-0003-0071-971X}, and
+        Yasmeen Babagana\,\orcidlink{0009-0001-9269-3427}}%
+      \RSOriginalMakeTitle
+    }%
+  }
+  \widowpenalty=10000
+  \clubpenalty=10000
+  \displaywidowpenalty=10000
+  \setlength{\emergencystretch}{1.5em}
+- \AtBeginDocument{\setlength{\tabcolsep}{3pt}}
+- \AtBeginDocument{\setlength{\emergencystretch}{2em}}
+output:
+  rjtools::rjournal_pdf_article:
+    toc: no
+  rjtools::rjournal_web_article:
+    self_contained: yes
+    toc: no
+
+---
+
+
+
+```{r evidence-root-reconstruction, include=FALSE}
+if (!nzchar(Sys.getenv("RIDGESHIFT_EVIDENCE_ROOT"))) {
+
+  evidence_archive <- file.path(
+    "Evidence", "reproducibility",
+    "ridgeShift_0.4.2_private_reproducibility_reconciled.tar.gz"
+  )
+
+  stopifnot(
+    digest::digest(file = evidence_archive,
+                   algo = "sha256", serialize = FALSE) %in% c(
+    "a177a280fd2fb0dcacc98ba12d7fc1837a4aee60d5daccc4ae06681cc1fbf7e0",
+    "cd163cd96ebd006a30ec84ea9139379ade2862cd925330ed908103db558d83bb",
+    "68594e2e31a849934f0c22604e0ff5dd25f72712efcd60a0f254f5378c4899bf")
+  )
+
+  extracted <- tempfile("ridgeShift-evidence-")
+  dir.create(extracted)
+
+  stopifnot(system2(
+    "tar",
+    c("-xzf", shQuote(evidence_archive),
+      "-C", shQuote(extracted))
+  ) == 0L)
+
+  Sys.setenv(RIDGESHIFT_EVIDENCE_ROOT = extracted)
+}
+```
+
+
+
+
+```{=latex}
+\makeatletter
+\def\ps@ridgeclean{%
+  \let\@oddhead\@empty
+  \let\@evenhead\@empty
+  \def\@oddfoot{\hfil\thepage\hfil}%
+  \let\@evenfoot\@oddfoot
+}
+\let\ps@plain\ps@ridgeclean
+\let\ps@headings\ps@ridgeclean
+\makeatother
+\pagestyle{ridgeclean}
+\thispagestyle{ridgeclean}
+\small
+\raggedbottom
+```
+
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo=FALSE, message=FALSE,
+  warning=FALSE, error=FALSE, fig.align="center", dev="png")
+comparisons <- read.csv("data/fixed_selected_risk_54.csv",
+  stringsAsFactors=FALSE)
+needed <- c("scenario","budget","rule","contrast","estimate",
+  "mcse","selected_lower","selected_upper","selected_p_holm")
+stopifnot(nrow(comparisons)==54L,
+  all(needed %in% names(comparisons)),
+  !anyNA(comparisons[,needed]),
+  !anyDuplicated(comparisons[c("scenario","budget",
+    "rule","contrast")]))
+reference <- subset(comparisons, scenario=="no_shift" &
+  budget==30 & rule=="minimum_mse" &
+  contrast=="adapt_080_minus_adapt_050")
+exception <- subset(comparisons, scenario=="coefficient_shift" &
+  budget==200 & rule=="conservative" &
+  contrast=="adapt_080_minus_adapt_067")
+stopifnot(nrow(reference)==1L, nrow(exception)==1L,
+  abs(reference$estimate-0.084978)<1e-6,
+  abs(reference$selected_lower-0.067358)<1e-6,
+  abs(reference$selected_upper-0.102597)<1e-6,
+  exception$selected_lower<0, exception$selected_upper>0,
+  exception$selected_p_holm<0.05)
+
+# Restored journal table formatting helpers
+stage7k_table <- function(x, label, caption = NULL, digits = 7, ...) {
+    x <- as.data.frame(x)
+    labels <- c(Validation_MSE = "Validation MSE", SVD_ms = "SVD (ms)", Cholesky_ms = "Cholesky (ms)", 
+        glmnet_ms = "glmnet (ms)", Path_length = "Path length", path_length = "Path length", 
+        Penalties = "Number of penalties", Fraction = "Adaptation fraction", Adaptation_days = "Adaptation days", 
+        Validation_days = "Validation days", Rule_F = "Rule F", Rule_G = "Rule G", F_test_MSE = "F: Test MSE", 
+        G_test_MSE = "G: Test MSE", Budget = "Target n", Lower = "Lower limit", Upper = "Upper limit", 
+        Outcome = "Comparison outcome", Count = "Number of comparisons")
+    for (nm in intersect(names(labels), names(x))) {
+        names(x)[names(x) == nm] <- labels[[nm]]
+    }
+    names(x) <- gsub("_", " ", names(x), fixed = TRUE)
+    stopifnot(!anyDuplicated(names(x)))
+    if ("Scenario" %in% names(x)) {
+        x$Scenario <- tools::toTitleCase(gsub("_", " ", x$Scenario, fixed = TRUE))
+    }
+    out <- paper_table(x, format = "pipe", row.names = FALSE, digits = digits, escape = TRUE)
+    cat("\n\n")
+    cat(paste(out, collapse = "\n"))
+    if (!is.null(caption)) {
+        cat("\n\nTable: (\\#tab:", label, ") ", caption, "\n\n", sep = "")
+    }
+    invisible(NULL)
+}
+
+
+# Consistent non-floating scientific tables.
+stage9c5_table <- function(x, caption=NULL, digits=6,
+                           label=NULL, ...) {
+  x <- as.data.frame(x)
+  rownames(x) <- NULL
+  if (is.null(label) && !is.null(caption)) {
+    label <- knitr::opts_current$get('label')
+  }
+  dots <- list(...)
+  excluded <- c('format','row.names','booktabs',
+    'longtable','caption','digits','label','position',
+    'linesep','vline','table.envir')
+  if (length(dots) && !is.null(names(dots))) {
+    dots <- dots[!names(dots) %in% excluded]
+  }
+  args <- c(list(x=x,format='latex',booktabs=TRUE,
+    longtable=FALSE,row.names=FALSE,caption=caption,
+    digits=digits,label=label,position='H',
+    linesep=''),dots)
+  tab <- do.call(knitr::kable,args)
+  knitr::asis_output(paste(c("", "```{=latex}", as.character(tab), "```", ""), collapse="\n"))
+}
+
+```
+
+
+
+```{r editorial-formatting, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  error = FALSE,
+  message = FALSE,
+  fig.align = "center",
+  out.width = "95%",
+  out.height = NULL,
+  fig.width = 7,
+  fig.height = 4,
+  fig.crop = FALSE
+)
+
+# A graphic may specify its display width, but never an
+# incompatible fixed display height.
+knitr::opts_hooks$set(label = function(options) {
+  options$out.height <- NULL
+  options$fig.align <- "center"
+  if (is.null(options$out.width)) {
+    options$out.width <- "95%"
+  }
+  options
+})
+
+paper_table <- function(x, ...) {
+
+  args <- list(...)
+
+  if (is.data.frame(x) || is.matrix(x)) {
+
+    x <- as.data.frame(x, check.names = FALSE)
+
+    # Preserve the underlying values while formatting
+    # small p-values as inequalities instead of zero.
+    for (j in seq_along(x)) {
+
+      if (grepl(
+        "Holm p|p.value|p_value|adjusted.p",
+        names(x)[j],
+        ignore.case = TRUE
+      ) && is.numeric(x[[j]])) {
+
+        x[[j]] <- format.pval(
+          x[[j]], digits = 3, eps = 1e-6
+        )
+      }
+    }
+  }
+
+  do.call(knitr::kable, c(list(x = x), args))
+}
+```
+
+
+```{r final-editorial-formatting, include=FALSE}
+options(width = 66)
+
+knitr::opts_chunk$set(
+  fig.align = "center",
+  out.width = "95%",
+  out.height = NULL,
+  fig.pos = "htbp",
+  fig.crop = FALSE
+)
+
+previous_paper_table <- paper_table
+
+paper_table <- function(x, ...) {
+
+  args <- list(...)
+  caption <- if (is.null(args$caption)) {
+    ""
+  } else {
+    as.character(args$caption)
+  }
+
+  if (is.data.frame(x) || is.matrix(x)) {
+
+    x <- as.data.frame(x, check.names = FALSE)
+
+    # Display labels only; the research records are unchanged.
+
+    if (grepl(
+      "Allocation-specific updating decisions",
+      caption, fixed = TRUE
+    ) && ncol(x) == 7L) {
+
+      names(x) <- c(
+        "Fraction", "Adapt.", "Valid.", "Rule",
+        "Choice", "Risk", "Regret"
+      )
+
+      args$col.names <- names(x)
+      args$digits <- 3
+    }
+
+    if (grepl(
+      "Frequencies of harmful updates",
+      caption, fixed = TRUE
+    ) && ncol(x) == 7L) {
+
+      names(x) <- c(
+        "Design", "Rule", "N", "Harm",
+        "Miss", "Harm | U", "Miss | R"
+      )
+
+      args$col.names <- names(x)
+      args$digits <- 2
+
+      args$caption <- paste(
+        "Updating errors (%). Harm and Miss use all decisions;",
+        "Harm | U conditions on updating,",
+        "and Miss | R conditions on retention."
+      )
+    }
+
+    is_fixed <- grepl(
+      "All paired fixed-allocation risk contrasts",
+      caption, fixed = TRUE
+    )
+
+    is_adaptive <- grepl(
+      "All independent adaptive-versus-fixed risk comparisons",
+      caption, fixed = TRUE
+    )
+
+    if ((is_fixed || is_adaptive) && ncol(x) == 9L) {
+
+      x[[1]] <- gsub(
+        "coefficient_shift", "Slope",
+        as.character(x[[1]]), fixed = TRUE
+      )
+
+      x[[1]] <- gsub(
+        "intercept_shift", "Intercept",
+        x[[1]], fixed = TRUE
+      )
+
+      x[[1]] <- gsub(
+        "no_shift", "None",
+        x[[1]], fixed = TRUE
+      )
+
+      x[[4]] <- gsub(
+        "adaptive minus fixed ", "",
+        as.character(x[[4]]), fixed = TRUE
+      )
+
+      x[[4]] <- gsub(
+        " minus ", "-",
+        x[[4]], fixed = TRUE
+      )
+
+      if (is.numeric(x[[8]])) {
+
+        x[[8]] <- format.pval(
+          x[[8]], digits = 3, eps = 1e-6
+        )
+      }
+
+      names(x) <- c(
+        "Shift", "n", "Rule", "Contrast",
+        "Est.", "Lower", "Upper", "Holm p", "Favors"
+      )
+
+      args$col.names <- names(x)
+
+      args$caption <- if (is_fixed) {
+
+        paste(
+          "Fixed-allocation risk contrasts.",
+          "Lower and Upper are simultaneous 95% interval limits.",
+          "Positive estimates favor the smaller fraction.",
+          "Slope denotes coefficient shift."
+        )
+
+      } else {
+
+        paste(
+          "Adaptive-minus-fixed risk contrasts.",
+          "Contrast gives the fixed adaptation fraction.",
+          "Lower and Upper are simultaneous 95% interval limits.",
+          "Negative estimates favor adaptive allocation."
+        )
+      }
+    }
+
+    if (grepl(
+      "Mean selected risk and regret components",
+      caption, fixed = TRUE
+    ) && ncol(x) == 8L) {
+
+      x[[1]] <- gsub(
+        "coefficient_shift", "Slope",
+        as.character(x[[1]]), fixed = TRUE
+      )
+
+      x[[1]] <- gsub(
+        "intercept_shift", "Intercept",
+        x[[1]], fixed = TRUE
+      )
+
+      x[[1]] <- gsub(
+        "no_shift", "None",
+        x[[1]], fixed = TRUE
+      )
+
+      names(x) <- c(
+        "Shift", "n", "Rule", "Risk",
+        "Alloc.", "Select.", "Total", "Share (%)"
+      )
+
+      args$col.names <- names(x)
+      args$digits <- c(0, 0, 0, 4, 4, 4, 4, 2)
+
+      args$caption <- paste(
+        "Adaptive-policy mean risk and regret.",
+        "Alloc. and Select. denote allocation and selection regret.",
+        "Share is selection regret as a percentage of total regret."
+      )
+    }
+  }
+
+  if (knitr::is_latex_output()) {
+
+    args$format <- "latex"
+    args$booktabs <- TRUE
+    args$vline <- ""
+    args$linesep <- ""
+
+    if (!isTRUE(args$longtable)) {
+      args$position <- "!htbp"
+    }
+
+    if ((is_fixed || is_adaptive) && ncol(x) == 9L) {
+
+      args$align <- c(
+        "l", "r", "l", "l", "r",
+        "r", "r", "r", "l"
+      )
+    }
+  }
+
+  tab <- do.call(previous_paper_table, c(list(x = x), args))
+  if (isTRUE(args$longtable) && knitr::is_latex_output()) {
+    tex <- strsplit(paste(tab, collapse="\n"), "\n", fixed=TRUE)[[1]]
+    a <- which(trimws(tex)=="\\toprule")[1]
+    b <- which(trimws(tex)=="\\midrule")[1]
+    if (!is.na(a) && !is.na(b) && a<b &&
+        !any(grepl("\\endhead",tex,fixed=TRUE))) {
+      tex <- append(tex,c("\\endfirsthead",tex[a:b],"\\endhead"),after=b)
+      tab <- structure(paste(tex,collapse="\n"),class=class(tab),
+                       format=attr(tab,"format"))
+    }
+  }
+  tab
+}
+```
+
+
+
+
+
+
+```{=latex}
+\let\RSManuscriptGraphics\includegraphics
+\RenewDocumentCommand{\includegraphics}{s O{} m}{%
+  \RSManuscriptGraphics[
+    width=0.95\linewidth,
+    height=0.46\textheight,
+    keepaspectratio
+  ]{#3}%
+}
+\renewcommand{\thesection}{\arabic{section}}
+\renewcommand{\thesubsection}{\thesection.\arabic{subsection}}
+\renewcommand{\thesubsubsection}{\thesubsection.\arabic{subsubsection}}
+\providecommand{\doi}[1]{}
+\renewcommand{\doi}[1]{doi: \href{https://doi.org/#1}{\nolinkurl{#1}}}
+\hypersetup{
+  pdftitle={ridgeShift: Model Updating, Selection and Target-Sample Allocation in R},
+  pdfauthor={Silas Bambil, Shudeshna Nandy, and Yasmeen Babagana},
+  bookmarksopen=true,
+  bookmarksopenlevel=3,
+  bookmarksnumbered=true,
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+```
+
+
+\Needspace{5\baselineskip}
+
+# Introduction {#sec-introduction}
+
+An updated prediction model need not perform better than the original model when applied to a new population.
+For example, a change in the conditional response mean by a constant may require only an adjustment to the intercept, whereas changes in the regression coefficients may warrant re-estimation.
+In either case, the availability of target observations does not establish whether updating is preferable to retention.
+
+Several procedures have been developed for updating prediction models, including recalibration, coefficient adjustment, and model combination [@Su2018].
+Transfer-learning methods also incorporate information from existing models or related populations into target estimation.
+@TianFeng2023 investigate transfer learning in high-dimensional generalized linear models, while @Rauschenberger2023 consider penalized regression with prior effect estimates.
+These methods provide different ways of constructing target predictors.
+
+
+
+Selecting an updating procedure is an established statistical problem. Closed testing has been used to choose the extent of logistic-model updating while limiting unnecessary model revision [@Vergouwe2017]. Bootstrap-based updating procedures also incorporate uncertainty in the estimated predictive performance of alternative updates [@Davis2019]. The present investigation considers a different selection mechanism, but does not treat conservative updating itself as a new statistical principle.
+The allocation of observations between estimation and validation has also been investigated in the model-selection literature [@LarsenGoutte1999]. Finite-sample oracle inequalities for validation-based hyperparameter selection further characterize the predictive cost of selecting a fitted model using limited validation information [@FengSimon2020]. Our interest is in how these considerations interact when an existing predictor can be retained or replaced using a limited target-sample budget.
+
+A separate problem arises when the number of labeled target observations is limited.
+Some observations must be used to construct candidate predictors and others to compare them.
+Increasing the adaptation sample may improve candidate estimation but reduce the precision of the validation-risk estimates.
+Consequently, an allocation that produces better candidates need not produce a better selected predictor.
+This problem is related to the variability of finite-sample model-selection criteria discussed by @CawleyTalbot2010.
+
+Existing R packages provide many of the operations required for model updating.
+The glmnet package implements regularized regression paths [@Friedman2010].
+The glmtrans and transreg packages incorporate source information into target estimation [@glmtrans; @Rauschenberger2023].
+The predRupdate package provides procedures for model validation and updating [@predRupdate], while rsample provides resampling infrastructure [@rsample].
+Our interest is in coordinating candidate estimation, validation, and sample allocation to evaluate the resulting updating decisions.
+
+For a given allocation, the smallest population risk among the fitted candidates provides a reference for evaluating the selected predictor.
+A second reference is obtained by considering the smallest risk attainable across all investigated allocations.
+These two references allow us to distinguish excess risk arising from the choice of allocation from excess risk arising from candidate selection.
+
+We develop ridgeShift to investigate this distinction.
+The package implements five updating strategies, ranging from retention of the original model to estimation using target observations alone.
+Two validation-based selection rules are considered: minimum-loss selection and conservative selection, which requires additional evidence of improvement before replacing the original predictor.
+The implementation supports Gaussian and binomial regression, fixed-alpha regularization, restricted source information, and chronological model maintenance.
+
+The investigation addresses the following research questions.
+
+(i) How does the allocation of target observations between adaptation and validation affect the prediction risk of the selected model?
+
+(ii) Does adaptive allocation improve upon fixed allocations, and how much of the resulting excess prediction risk is attributable to allocation and candidate selection?
+
+(iii) How do minimum-loss and conservative selection differ in the frequency and severity of selection errors?
+
+```{=latex}
+\par
+\Needspace{10\baselineskip}
+\begin{samepage}
+```
+
+The contributions of this paper are as follows.
+
+(a) We decompose excess prediction risk into two components: allocation regret and model-selection regret.
+
+(b) We develop ridgeShift to implement and compare updating strategies under limited target information.
+
+(c) We examine the numerical accuracy, computational performance, and statistical properties of these procedures through comparisons with independently implemented numerical references, simulations, and an empirical application.
+
+```{=latex}
+\end{samepage}
+```
+
+
+The paper follows the updating decision from its statistical definition through implementation to evaluation. Section 2 defines the candidate set, validation rules, target risk, and regret decomposition. Section 3 explains the software design and numerical implementation. Section 4 follows an ordinary Gaussian analysis from candidate construction through selection and assessment, then shows how the workflow extends to allocation sensitivity, restricted source information, binary outcomes, distribution diagnostics, and chronological maintenance; it concludes with comparisons to related R software. Section 5 evaluates numerical agreement, computational cost, and statistical behavior. Section 6 applies the workflow to Ames Housing, and Section 7 draws together the findings and limitations. Detailed simulation results and reproducibility records are in the supplementary materials.
+
+\Needspace{5\baselineskip}
+
+
+# Statistical framework {#sec-framework}
+
+
+\Needspace{5\baselineskip}
+
+## Candidate estimation {#sec-candidates}
+
+Let $\mathcal D_S=\{(x_i^S,y_i^S)\}_{i=1}^{n_S}$ and $\mathcal D_T=\{(x_i^T,y_i^T)\}_{i=1}^{n_T}$ denote labeled observations from source and target populations $P_S$ and $P_T$. The two samples contain a common set of $p$ predictors on compatible scales. The target population may differ in its predictor distribution, its conditional response distribution, or both.
+
+For continuous outcomes, the ridge estimator [@HoerlKennard1970] used in ridgeShift minimizes
+
+\begin{equation}
+Q_\lambda(\beta_0,\beta)
+=
+\sum_{i=1}^n(y_i-\beta_0-x_i^\top\beta)^2
++n\lambda\|\beta\|_2^2,\qquad \lambda>0.
+\label{eq:candidates-1}
+\end{equation}
+
+The intercept is not penalized. Predictor columns are centered internally but are not automatically standardized. Consequently, the penalty operates on the predictor coordinates supplied by the analyst. The factor $n$ is part of the implementation's penalty convention and must be respected when comparing the estimator with other implementations.
+
+For an adaptation fraction $a\in(0,1)$, the labeled target observations are divided into adaptation and validation samples, denoted by $\mathcal A_a$ and $\mathcal V_a$. Their respective sizes are
+
+\begin{equation}
+n_A(a)=\lfloor an_T\rfloor,\qquad
+n_V(a)=n_T-n_A(a).
+\label{eq:candidates-2}
+\end{equation}
+
+The ordinary Gaussian workflow requires at least five source observations, five adaptation observations, and two validation observations. Additional restrictions apply to particular validation designs and response families.
+
+Let $\widehat\theta_S(\lambda)$ denote the source ridge fit at penalty $\lambda$, including its intercept. Let $\widehat\lambda_S$ denote the penalty selected using source cross-validation. The five candidate procedures use this source information in different ways.
+
+
+Table \@ref(tab:reconstructed-candidates) summarizes the candidate-specific information requirements.
+
+```{r reconstructed-candidates, echo=FALSE}
+paper_table(
+  data.frame(
+    Candidate = LETTERS[1:5],
+    Procedure = c(
+      "Retention", "Intercept recalibration",
+      "Source-path retuning", "Pooled estimation",
+      "Target-only estimation"
+    ),
+    Information = c(
+      "Existing source predictor",
+      "Source slopes and adaptation data",
+      "Source path and adaptation losses",
+      "Source and adaptation observations",
+      "Adaptation observations"
+    )
+  ),
+  caption = "Candidate updating procedures."
+)
+```
+
+Candidate A retains the source predictor. Candidate B retains its slopes and estimates a new intercept,
+
+\begin{equation}
+\widehat\beta_{0,B}(a)
+=
+\frac{1}{n_A(a)}
+\sum_{i\in\mathcal A_a}
+\left\{y_i^T-(x_i^T)^\top\widehat\beta_S\right\}.
+\label{eq:candidates-3}
+\end{equation}
+
+Candidate C selects a predictor along the existing source penalty path. For a finite penalty grid $\Lambda$, its penalty is
+
+\begin{equation}
+\widehat\lambda_C(a)
+=
+\arg\min_{\lambda\in\Lambda}
+\frac{1}{n_A(a)}
+\sum_{i\in\mathcal A_a}
+\left\{y_i^T-\widehat f_{S,\lambda}(x_i^T)\right\}^2.
+\label{eq:candidates-4}
+\end{equation}
+
+The candidate uses target observations to select an existing source fit rather than re-estimate its coefficients. Candidates D and E instead estimate regularized predictors from the pooled source-adaptation sample and the adaptation sample alone, respectively. Penalties for the source, pooled and target-only fits are selected using internal cross-validation; the ordinary Gaussian default uses five folds.
+
+These candidates are not a universal ordering of updating procedures. Their suitability depends on the source-target relationship, the available information and the precision of the fitted models.
+
+
+\Needspace{5\baselineskip}
+
+## Validation-based selection {#sec-selection}
+
+Let $\mathcal K(a)$ denote the available candidate set at allocation $a$, and let $\widehat f_{a,k}$ denote candidate $k$. Given a prediction loss $\ell$, the common validation-risk estimate is
+
+\begin{equation}
+\widehat R_{V,k}(a)=
+\frac{1}{n_V(a)}
+\sum_{i\in\mathcal V_a}
+\ell\{y_i^T,\widehat f_{a,k}(x_i^T)\}.
+\label{eq:selection-1}
+\end{equation}
+
+For Gaussian updating, $\ell(y,f)=(y-f)^2$. Rule F selects the candidate with minimum estimated validation risk,
+
+\begin{equation}
+\widehat k_F(a)=
+\arg\min_{k\in\mathcal K(a)}\widehat R_{V,k}(a).
+\label{eq:selection-2}
+\end{equation}
+
+Ties are resolved in candidate order. Rule G identifies the best available non-retention candidate,
+
+\begin{equation}
+k^\dagger(a)
+=
+\arg\min_{k\in\mathcal K(a)\setminus\{A\}}
+\widehat R_{V,k}(a).
+\label{eq:selection-3}
+\end{equation}
+
+For each validation observation, define its loss improvement over retention as
+
+\begin{equation}
+d_i(a)=
+\ell\{y_i^T,\widehat f_{a,A}(x_i^T)\}
+-
+\ell\{y_i^T,\widehat f_{a,k^\dagger(a)}(x_i^T)\}.
+\label{eq:selection-4}
+\end{equation}
+
+Let $\overline d(a)$ and $s_d(a)$ denote the sample mean and standard deviation of these paired improvements. The retention-oriented conservative rule adopts the updating candidate when
+
+\begin{equation}
+\widehat k_G(a)=
+\begin{cases}
+k^\dagger(a),
+& \overline d(a)>s_d(a)/\sqrt{n_V(a)},\\
+A,&\text{otherwise}.
+\end{cases}
+\label{eq:selection-5}
+\end{equation}
+
+If no updating candidate is eligible, retention remains the available decision.
+
+The same candidate fits and validation observations are supplied to both rules. Their differences consequently concern the decision criterion rather than alternative estimation samples.
+
+We formulate Rule G as a retention-oriented adaptation of the one-standard-error principle. The conventional one-standard-error rule favors model parsimony [@HastieTibshiraniFriedman2009], while related modifications account for uncertainty in comparative model performance [@YatesRichardsBrook2021]. Our formulation instead favors retention of the existing source predictor. Using paired validation-loss differences, Rule G adopts the best available updating candidate only when its observed mean improvement over retention exceeds one estimated standard error. It is not a test with controlled type I error: the same validation observations identify the best updating candidate and estimate its improvement. Moreover, the conventional standard error does not explicitly account for dependence among validation observations.
+
+
+\Needspace{5\baselineskip}
+
+## Population prediction risk {#sec-risk}
+
+Validation loss determines selection. Population prediction risk evaluates the selected predictor.
+
+Conditional on a fitted function $\widehat f$, define its Gaussian target-population risk as
+
+\begin{equation}
+R_T(\widehat f)
+=
+E_{(X,Y)\sim P_T}
+\left[\{Y-\widehat f(X)\}^2\mid\widehat f\right].
+\label{eq:risk-1}
+\end{equation}
+
+Suppose the target outcome satisfies
+
+\begin{equation}
+Y=\beta_{0,T}+X^\top\beta_T+\varepsilon,
+\label{eq:risk-2}
+\end{equation}
+
+where $E_T(X)=\mu_T$, $\operatorname{Cov}_T(X)=\Sigma_T$, $E(\varepsilon\mid X)=0$, and $\operatorname{Var}(\varepsilon\mid X)=\sigma_T^2$. For the fitted predictor $\widehat f(x)=\widehat\beta_0+x^\top\widehat\beta$, expanding the squared prediction error gives
+
+\begin{equation}
+\begin{aligned}
+R_T(\widehat f)
+={}&\sigma_T^2\\
+&+\{\beta_{0,T}-\widehat\beta_0+
+\mu_T^\top(\beta_T-\widehat\beta)\}^2\\
+&+(\beta_T-\widehat\beta)^\top
+\Sigma_T(\beta_T-\widehat\beta).
+\end{aligned}
+\label{eq:risk-3}
+\end{equation}
+
+The first term is the irreducible error variance. The remaining terms measure discrepancies in the fitted regression relationship under the target predictor distribution.
+
+This expression permits exact prediction-risk calculations in simulations without introducing additional test-sample Monte Carlo variability. It requires population quantities that are generally unavailable in applications, where an independent assessment sample is instead used.
+
+
+\Needspace{5\baselineskip}
+
+## Allocation and selection regret {#sec-regret}
+
+For replication $r$, allocation $a$, and candidate $k$, write
+
+\begin{equation}
+R_{r,a,k}=R_T(\widehat f_{r,a,k}).
+\label{eq:regret-1}
+\end{equation}
+
+Define the within-allocation oracle
+
+\begin{equation}
+R_{r,a}^{*}=\min_{k\in\mathcal K(a)}R_{r,a,k}.
+\label{eq:regret-2}
+\end{equation}
+
+This reference measures the best risk attainable by the candidates actually constructed at allocation $a$. It is not the risk of an unrestricted optimal predictor.
+
+When the allocation is selected from a finite set $\mathcal A$, define the second reference
+
+\begin{equation}
+R_r^{**}=\min_{a\in\mathcal A}R_{r,a}^{*}.
+\label{eq:regret-3}
+\end{equation}
+
+Let $\widehat a_{r,q}$ and $\widehat k_{r,q}$ denote the allocation and candidate selected by procedure $q$. Its total regret satisfies
+
+\begin{equation}
+\begin{aligned}
+G_{r,q}^{\mathrm{total}}
+&=R_{r,\widehat a_{r,q},\widehat k_{r,q}}-R_r^{**}\\
+&=\underbrace{
+R_{r,\widehat a_{r,q}}^{*}-R_r^{**}
+}_{G_{r,q}^{\mathrm{allocation}}}\\
+&\quad+\underbrace{
+R_{r,\widehat a_{r,q},\widehat k_{r,q}}
+-R_{r,\widehat a_{r,q}}^{*}
+}_{G_{r,q}^{\mathrm{selection}}}.
+\end{aligned}
+\label{eq:regret-4}
+\end{equation}
+
+Both regret components are nonnegative and are calculated within the same replication.
+
+
+
+Both oracle references are retrospective and replication-specific. Their construction uses the population risks of the realized candidate predictors, which are unavailable to the updating procedure at its decision point. In particular,
+\[
+E\left[\min_{a\in\mathcal A}R_{r,a}^{*}\right]
+\leq
+\min_{a\in\mathcal A}E\left[R_{r,a}^{*}\right].
+\]
+The expected risk of the retrospective allocation oracle can therefore be smaller than the minimum expected within-allocation oracle risk over fixed fractions. Allocation and selection regret measure discrepancies relative to the investigated reference sets, rather than improvements that an implementable decision rule could necessarily attain. Their relative magnitudes do not identify the causal effects of changing either decision.
+
+The allocation decision determines which fitted predictors are available for selection. The selection decision determines which predictor is retained from that set. The decomposition distinguishes these decisions without treating the allocation and selection procedures as independent stochastic mechanisms.
+
+A procedure may have low allocation regret but substantial selection regret if it constructs suitable predictors that cannot be distinguished reliably using validation observations. This possibility motivates the statistical investigations below.
+
+
+
+
+\Needspace{5\baselineskip}
+
+# Software design and implementation {#sec-computation}
+
+## Software design and architecture {#sec-design}
+
+The implementation of ridgeShift is organized around the updating decision rather than a particular regression estimator. Constructing candidate predictors, comparing them on target observations, and deciding whether to replace an existing predictor are treated as related but distinct operations. Five considerations guide the organization of the software.
+
+**Information availability.** Updating procedures differ in their source-information requirements. The function `rs_source_model()` represents the information supplied by the analyst. Candidate availability consequently depends on whether the information required for each procedure is accessible.
+
+**Separation of estimation and selection.** Adaptation observations are used to construct candidate predictors, whereas validation observations are used to compare them. Candidate-specific penalty selection occurs within the information available for estimation. This separation permits the consequences of target-sample allocation to be investigated.
+
+**Decision transparency.** Candidate coefficients, tuning information, validation predictions, observation-level losses and selection decisions are retained in the fitted object. The analyst can therefore examine the evidence supporting an updating decision rather than obtaining only the selected predictor.
+
+**Computational reuse.** Intermediate calculations are reused where the estimation problem permits. In Gaussian ridge regression, a decomposition of the fitting sample supplies solutions over a regularization grid without repeated factorization.
+
+**Chronological integrity.** In sequential applications, the information available at a decision date may differ from that recorded in the completed dataset. The maintenance interface distinguishes observation dates, predictor and response availability, updating decisions and assessment periods. An unavailable updating decision need not result in a change to the deployed predictor.
+
+Figure \@ref(fig:rs-software-architecture) illustrates the ordinary cross-sectional workflow. Source information and the adaptation sample determine the eligible candidate predictors. Common validation observations provide the losses used by both selection rules. Independent assessment follows selection and does not determine the original updating decision.
+
+```{r rs-software-architecture, echo=FALSE, dev="pdf", fig.width=7.1, fig.height=3.8, fig.pos="H", out.width="98%", fig.cap="Organization of candidate estimation, validation-based selection and predictive assessment in ridgeShift. Allocation sensitivity repeats the construction and selection workflow at specified fractions."}
+local({
+
+  grid::grid.newpage()
+
+  node <- function(x, y, w, h, title, subtitle,
+                   fill = "white") {
+
+    grid::grid.rect(
+      x = x, y = y,
+      width = w, height = h,
+      gp = grid::gpar(
+        fill = fill,
+        col = "grey30",
+        lwd = 0.8
+      )
+    )
+
+    grid::grid.text(
+      title,
+      x = x,
+      y = y + h * 0.22,
+      gp = grid::gpar(
+        fontfamily = "serif",
+        fontface = "bold",
+        fontsize = 10
+      )
+    )
+
+    grid::grid.text(
+      subtitle,
+      x = x,
+      y = y - h * 0.20,
+      gp = grid::gpar(
+        fontfamily = "serif",
+        fontsize = 9,
+        lineheight = 1.0
+      )
+    )
+  }
+
+  line <- function(x0, y0, x1, y1,
+                   arrow = TRUE, dashed = FALSE) {
+
+    grid::grid.segments(
+      x0 = x0, y0 = y0,
+      x1 = x1, y1 = y1,
+      arrow = if (arrow) {
+        grid::arrow(
+          length = grid::unit(1.6, "mm"),
+          type = "closed"
+        )
+      } else NULL,
+      gp = grid::gpar(
+        col = "grey30",
+        lwd = 0.85,
+        lty = if (dashed) 2 else 1
+      )
+    )
+  }
+
+  # Each node is drawn exactly once.
+
+  node(.17, .90, .30, .16,
+       "Source information",
+       "Data, coefficients or path")
+
+  node(.50, .90, .30, .16,
+       "Adaptation sample",
+       "Candidate construction")
+
+  node(.84, .90, .30, .16,
+       "Validation sample",
+       "Candidate comparison")
+
+  node(.335, .67, .63, .18,
+       "Eligible updating candidates",
+       paste0(
+         "A: Retain   B: Recalibrate   C: Retune\n",
+         "D: Pool   E: Target-only"
+       ),
+       fill = "grey94")
+
+  node(.84, .67, .30, .18,
+       "Validation losses",
+       "Common observations",
+       fill = "grey94")
+
+  node(.23, .38, .42, .16,
+       "Allocation sensitivity",
+       "Repeat at specified fractions")
+
+  node(.63, .38, .22, .16,
+       "Rule F",
+       "Minimum loss")
+
+  node(.88, .38, .22, .16,
+       "Rule G",
+       "Conservative selection")
+
+  node(.755, .12, .48, .14,
+       "Independent predictive assessment",
+       "Held-out observations or exact Gaussian risk",
+       fill = "grey94")
+
+  # Connections stay outside the node interiors.
+
+  line(.17, .82, .24, .76)
+  line(.50, .82, .44, .76)
+  line(.84, .82, .84, .76)
+
+  line(.65, .67, .69, .67)
+
+  line(.84, .58, .84, .52, arrow = FALSE)
+  line(.63, .52, .88, .52, arrow = FALSE)
+
+  line(.63, .52, .63, .46)
+  line(.88, .52, .88, .46)
+
+  line(.23, .46, .23, .58, dashed = TRUE)
+
+  line(.63, .30, .63, .19)
+  line(.88, .30, .88, .19)
+
+})
+```
+
+Allocation sensitivity extends this workflow across specified adaptation fractions. Shift diagnostics and chronological maintenance provide additional analytical facilities but are not prerequisites for an ordinary cross-sectional updating analysis.
+
+
+## Numerical implementation {#sec-numerical-implementation}
+
+### Gaussian ridge paths {#sec-svd}
+
+The computational formulation begins with the ridge objective in Equation \ref{eq:candidates-1}.
+
+
+A direct implementation of the Gaussian ridge estimator could solve a separate penalized normal-equation system for every penalty. For centered predictors $X_c$ and response $y_c$, these equations are
+
+\begin{equation}
+(X_c^\top X_c+n\lambda I_p)\widehat\beta_\lambda
+=X_c^\top y_c.
+\label{eq:svd-1}
+\end{equation}
+
+The current implementation instead uses the thin singular-value decomposition
+
+\begin{equation}
+X_c=UDV^\top.
+\label{eq:svd-2}
+\end{equation}
+
+Substitution into the normal equations gives
+
+\begin{equation}
+\widehat\beta_\lambda
+=
+V\operatorname{diag}
+\left(\frac{d_j}{d_j^2+n\lambda}\right)U^\top y_c,
+\label{eq:svd-3}
+\end{equation}
+
+with intercept
+
+\begin{equation}
+\widehat\beta_{0,\lambda}
+=
+\overline y-\overline x^\top\widehat\beta_\lambda.
+\label{eq:svd-4}
+\end{equation}
+
+A decomposition calculated once for a fitting sample can be reused over its penalty grid. The procedure does not explicitly invert the penalized normal-equation matrix for each penalty. This is useful when several source-path fits are required for retuning or allocation comparisons.
+
+For a dense matrix, a thin SVD has arithmetic cost on the order of $np\min(n,p)$, followed by matrix-vector operations for additional penalties. A cached-cross-product Cholesky implementation instead constructs the cross-products and factors a separate penalized system for each penalty. Their relative computational costs depend on matrix dimensions, penalty-grid length and implementation details.
+
+The reuse of a factorization does not establish a general speed advantage. We compare the implemented workflows rather than infer their runtime ordering from algebra alone.
+
+### Binary and fixed-alpha regularization {#sec-regularization}
+
+For binary outcomes, the conditional probability is represented through the logistic link,
+
+\begin{equation}
+\pi_\theta(x)=
+\{1+\exp(-\beta_0-x^\top\beta)\}^{-1}.
+\label{eq:regularization-1}
+\end{equation}
+
+The pure-ridge objective is
+
+\begin{equation}
+\frac{1}{n}\sum_{i=1}^{n}
+\{\log(1+\exp(\eta_i))-y_i\eta_i\}
++\frac{\lambda}{2}\|\beta\|_2^2,
+\label{eq:regularization-2}
+\end{equation}
+
+where $\eta_i=\beta_0+x_i^\top\beta$.
+
+The binomial implementation uses damped Newton optimization with numerical scaling and gradient-based convergence checks. Intercept recalibration operates on the retained source linear predictor. Binary candidates are compared using log loss or the Brier score rather than Gaussian squared-error risk.
+
+For supplied mixing parameter $\alpha>0$, the package supports fixed-alpha elastic-net and LASSO estimation through glmnet. The Gaussian half-squared-error convention gives the penalty
+
+\begin{equation}
+\lambda\left\{
+\alpha\|\beta\|_1+
+\frac{1-\alpha}{2}\|\beta\|_2^2
+\right\}.
+\label{eq:regularization-3}
+\end{equation}
+
+The corresponding penalized likelihood formulation is used for binary outcomes. The package applies objective-consistent transformations when calling the backend. The SVD ridge formula does not calculate positive-alpha solutions.
+
+The mixing parameter is specified by the analyst rather than jointly tuned with the allocation and penalty. Positive-alpha support does not extend every ridge-specific facility to these models.
+
+For positive-alpha estimation, the implementation also examines numerical optimality conditions in the original predictor and response coordinates.
+
+
+## Fitted objects and analytical interfaces {#sec-workflow}
+
+The principal interface, `rs_update()`, constructs and compares the available candidates at a specified adaptation fraction. Although Gaussian, restricted-source and binary workflows use different fitted-object classes, their organization preserves common analytical components.
+
+Table \@ref(tab:rs-fit-components) summarizes the information retained by the principal fitted objects.
+
+```{r rs-fit-components, echo=FALSE}
+knitr::kable(
+  data.frame(
+    Component = c(
+      "coefficients",
+      "lambda",
+      "selected_penalties",
+      "tuning",
+      "validation_losses",
+      "decisions"
+    ),
+    Contents = c(
+      "Candidate regression parameters",
+      "Regularization penalty grid",
+      "Candidate-specific selected penalties",
+      "Information associated with candidate tuning",
+      "Observation-level candidate prediction losses",
+      "Candidate selections under F and G"
+    )
+  ),
+  format = if (knitr::is_latex_output()) "latex" else "pipe",
+  booktabs = TRUE,
+  position = "H",
+  caption = "Principal components of ridgeShift fitted objects.",
+  linesep = ""
+)
+```
+
+Gaussian fitted objects retain validation predictions in `validation_predictions`, whereas binary fitted objects distinguish linear predictors and probabilities through `validation_link` and `validation_probability`. Additional information concerning source representations, candidate eligibility, validation design, regularization and numerical status is retained according to the fitted-object class and configuration.
+
+The observation-level losses allow the paired improvements used by Rule G to be reconstructed directly from the fitted object. The updating decision can thus be examined independently of the underlying estimation routine. The standard `summary()` and `predict()` interfaces provide access to model summaries and predictions; supported fitted objects also provide graphical summaries through `plot()`.
+
+The allocation interface, `rs_sensitivity()`, extends candidate construction and selection across specified adaptation fractions. It retains the allocation-specific fits, candidate results and selection decisions. In the ordinary ordered-partition workflow, a common target ordering produces nested adaptation samples and corresponding validation samples. Validation losses at different fractions are consequently not independent assessment losses calculated on a common evaluation sample.
+
+The functions `rs_target_risk()` and `rs_compare_risk()` support prediction-risk evaluation when their information requirements are satisfied. Exact Gaussian risk requires the population quantities introduced in Section \@ref(sec-risk). In empirical applications, these quantities are generally unavailable, and predictive assessment instead requires observations excluded from candidate construction and selection.
+
+The additional interfaces include `rs_validation()` for specifying validation designs, `rs_shift()` for examining source-target distribution discrepancies, `rs_stability()` for investigating decision stability, and `rs_report()` and `rs_audit()` for reporting and recording analytical results.
+
+For chronological updating, `rs_maintain()` extends the framework to successive decision periods. Its returned object retains the decision schedule, period-specific results, model identities, deployment decisions and assessment records. The selected candidate and deployed predictor are distinguished so that an unavailable updating decision does not necessarily change the operational model.
+
+These interfaces provide a common organization for investigating model updating under different statistical and information constraints. They do not eliminate the assumptions governing estimation, validation or predictive assessment. The following section illustrates their use.
+
+
+\Needspace{5\baselineskip}
+
+# Using ridgeShift {#sec-software}
+
+A typical cross-sectional analysis begins with source information and labeled target data. ridgeShift constructs the eligible candidates, compares their losses on common validation observations, and applies the selected decision rule. The analyst then assesses the chosen predictor using exact population risk when its parameters are known, or held-out observations otherwise. The first example follows this sequence.
+
+
+
+\Needspace{5\baselineskip}
+
+## From an existing predictor to an updating decision {#sec-gaussian-example}
+
+Consider a source regression model whose slopes remain suitable for the target population but whose intercept changes. The following constructed example makes the population parameters available so that validation decisions and exact prediction risk can be distinguished.
+
+```{r reconstruction-gaussian-data, echo=TRUE, include=TRUE}
+library(ridgeShift)
+stopifnot(as.character(packageVersion("ridgeShift")) == "0.4.2")
+
+set.seed(2001L, kind = "L'Ecuyer-CMRG")
+
+generate <- function(n, intercept) {
+  x <- matrix(rnorm(2*n), ncol = 2,
+              dimnames = list(NULL, c("x1", "x2")))
+  y <- intercept + x[,1] - .5*x[,2] + rnorm(n)
+  list(x = x, y = y)
+}
+
+S <- generate(100, 0)
+T <- generate(40, .3)
+test <- generate(500, .3)
+
+truth <- list(
+  intercept = .3, beta = c(1, -.5),
+  mean = c(0, 0), covariance = diag(2),
+  error_variance = 1
+)
+```
+
+We initially reserve half the target development observations for candidate construction and the remaining half for candidate selection.
+
+```{r reconstruction-gaussian-fit, echo=TRUE, include=TRUE}
+set.seed(2001)
+
+fit <- rs_update(
+  S$x, S$y, T$x, T$y,
+  allocation = .5,
+  target_order = seq_len(40),
+  target_parameters = truth
+)
+
+fit$decisions$F$validation_mse
+
+selected <- function(object) {
+  vapply(object$decisions[c("F", "G")],
+         function(z) z$selected, character(1))
+}
+
+selected(fit)
+```
+
+The displayed losses concern the common validation observations. The penalties used to construct the candidates are selected earlier, from their respective fitting information.
+
+The returned validation losses also allow the analyst to recover the conservative decision explicitly.
+
+```{r reconstruction-conservative, echo=TRUE, include=TRUE}
+mse <- fit$decisions$F$validation_mse
+best <- names(mse)[-1][which.min(mse[-1])]
+
+d <- fit$validation_losses[, "A"] -
+     fit$validation_losses[, best]
+
+c(
+  mean_improvement = mean(d),
+  standard_error = sd(d)/sqrt(length(d))
+)
+```
+
+Rule G uses the difference between these two quantities to determine whether replacing A is supported by the observed validation improvement.
+
+We can subsequently compare the selected predictors using either exact risk or observations excluded from model construction and selection.
+
+```{r reconstruction-risk, echo=TRUE, include=TRUE}
+risk <- rs_target_risk(fit, truth)
+
+risk$selected_risk
+risk$selection_regret
+
+p <- sapply(c("F", "G"), function(q) {
+  predict(fit, test$x, rule = q)
+})
+
+colMeans((p - test$y)^2)
+```
+
+In this realization, E has the smallest validation MSE. Its mean improvement over A is approximately 0.199, which is smaller than the corresponding standard error of 0.212. Consequently, F selects E while G retains A. The exact population risk is lower under F (1.077 versus 1.099), whereas the independent empirical assessment favors G (1.059 versus 1.113). This reversal illustrates the sampling variability of empirical assessment. An independent assessment avoids selection reuse but does not eliminate uncertainty in estimated prediction risk.
+
+
+
+
+\Needspace{5\baselineskip}
+
+## Investigating the allocation decision {#sec-allocation-example}
+
+The preceding fit uses a specified adaptation fraction. The analyst may instead examine the sensitivity of the candidate and selection decisions to alternative allocations.
+
+
+The allocation-specific decisions are summarized in Table \@ref(tab:reconstruction-profile).
+
+```{r reconstruction-profile, echo=TRUE, include=TRUE}
+set.seed(2001)
+
+profile <- rs_sensitivity(
+  S$x, S$y, T$x, T$y,
+  allocations = c(.5, 2/3, .8),
+  target_order = seq_len(40),
+  target_parameters = truth
+)
+
+knitr::kable(
+  position = "H",
+  format = if (knitr::is_latex_output()) "latex" else "pipe",
+  booktabs = TRUE,
+  linesep = "",
+  profile$decisions[, c(
+    "allocation", "adaptation_n", "validation_n",
+    "rule", "selected", "selected_risk",
+    "selection_regret"
+  )],
+  digits = 3,
+  col.names = c("Fraction", "Adapt.", "Valid.", "Rule",
+                "Choice", "Risk", "Regret"),
+  caption = "Allocation-specific updating decisions in the example."
+)
+```
+
+The same target realization is used across the specified fractions. As the adaptation fraction increases, the number of observations available for comparing the candidates decreases.
+
+Because the population parameters are known in this example, each selected predictor can be compared using exact risk. The displayed profile describes one target realization; it does not estimate average policy performance. Repeated simulation is required for that purpose.
+
+
+\Needspace{5\baselineskip}
+
+## Restricted source information {#sec-restricted-source}
+
+In many applications, source development records cannot be transferred. Suppose the analyst receives only the coefficients of the retained predictor.
+
+```{r reconstruction-external, echo=TRUE, include=TRUE}
+source_model <- rs_source_model(
+  coefficients = setNames(
+    fit$coefficients[-1, "A"],
+    colnames(S$x)
+  ),
+  intercept = fit$coefficients[1, "A"]
+)
+
+restricted <- rs_update(
+  source_model,
+  target_x = T$x,
+  target_y = T$y,
+  allocation = .5,
+  target_order = seq_len(40)
+)
+
+selected(restricted)
+```
+
+The retained slopes support retention and intercept recalibration. Target-only estimation requires no source development records. Source-path retuning and pooled estimation require additional source information.
+
+Candidate availability is consequently part of the updating problem. A comparison under restricted source information concerns a different finite candidate set from a comparison with the original source data available. To separate candidate availability from the behavior of the selection rules, we removed candidates C and D from the original validation-loss matrix without refitting any model. The remaining candidates were A, B, and E. Both minimum-loss selection and conservative selection continued to select E. Candidate availability alone therefore does not explain the decision in this example; the information used to construct and tune the available candidates also matters.
+
+
+\Needspace{5\baselineskip}
+
+## Binary prediction models {#sec-binary-example}
+
+The organization of the updating decision is retained when the response changes from continuous to binary, but the fitting objective and prediction loss change.
+
+```{r reconstruction-binary, echo=TRUE, include=TRUE}
+k <- seq_len(60)
+
+sx <- cbind(x1 = sin(k/3), x2 = cos(k/5))
+tx <- cbind(x1 = sin(k/4) + .3, x2 = cos(k/6))
+
+sy <- rep(c(0, 1, 1, 0), length.out = 60)
+ty <- rep(c(0, 1, 0, 1, 1, 0), length.out = 60)
+
+binary <- rs_update(
+  sx, sy, tx[1:40, , drop = FALSE], ty[1:40],
+  family = "binomial",
+  loss = "log_loss",
+  target_order = seq_len(40),
+  lambda = c(.05, .2)
+)
+
+selected(binary)
+
+probability <- predict(
+  binary, tx[41:60, , drop = FALSE],
+  rule = "G", type = "response"
+)
+
+mean((ty[41:60] - probability)^2)
+```
+
+The final calculation gives the Brier score on the excluded observations. The candidate selection uses log loss, whereas the displayed assessment uses another proper prediction score.
+
+The constructed responses illustrate the software interface rather than a realistic binary generating mechanism. They do not establish the predictive superiority of either selection rule.
+
+For the same cross-sectional workflow, a fixed-alpha elastic-net fit is obtained by specifying the mixing parameter.
+
+```{r reconstruction-elastic, echo=TRUE, include=TRUE}
+elastic <- rs_update(
+  S$x, S$y, T$x, T$y,
+  lambda = c(.05, .2),
+  alpha = .5,
+  target_order = seq_len(40)
+)
+
+selected(elastic)
+```
+
+The allocation and selection organization is retained, but the fitted candidates correspond to a different regularization objective.
+
+
+\Needspace{5\baselineskip}
+
+## Examining source-target differences {#sec-shift-diagnostics}
+
+Changes in the predictor distribution can be investigated before labeled target observations are available.
+
+
+Figure \@ref(fig:reconstruction-shift) illustrates the predictor-location diagnostics.
+
+```{r reconstruction-shift, fig.height=3.5, fig.cap="Example predictor-location diagnostics comparing the available source and target samples.", echo=TRUE, include=TRUE, out.width="95%"}
+diagnostic <- rs_shift(S$x, T$x)
+
+plot(diagnostic, type = "location")
+```
+
+Predictor-distribution discrepancies may indicate extrapolation or changed population composition. They do not, by themselves, establish a change in the conditional response relationship or determine which updating strategy should be used.
+
+
+\Needspace{5\baselineskip}
+
+## Chronological model maintenance {#sec-maintenance}
+
+An operational predictor may require assessment and possible updating repeatedly. The information available at a decision date can differ from the observations eventually recorded in the completed dataset.
+
+In particular, delayed outcomes must not be used at an earlier decision merely because their predictor values have already been observed.
+
+The data and decision schedule are constructed in [Supplement S6](#supp-s6).
+
+```{r maintenance-example-data, include=FALSE}
+k <- seq_len(50)
+
+x <- cbind(x1 = k/10, x2 = sin(k))
+y <- 2 + x[,1] - .3*x[,2]
+
+metadata <- data.frame(
+  id = paste0("T", k),
+  observation = k,
+  predictor_available = k,
+  response_available = k
+)
+
+metadata$response_available[19:20] <- 30
+
+schedule <- data.frame(
+  period = c("P1", "P2"),
+  decision = c(20, 40),
+  deployment = c(20, 40),
+  assessment_start = c(21, 41),
+  assessment_end = c(25, 45),
+  assessment_date = c(25, 45),
+  allocation = .5,
+  window_start = c(1, 21),
+  window_end = c(20, 40)
+)
+
+initial <- rs_source_model(
+  coefficients = c(x1 = 1, x2 = -.3),
+  intercept = 0
+)
+```
+
+```{r reconstruction-maintenance, echo=TRUE, include=TRUE}
+maintenance <- rs_maintain(
+  initial, x, y, metadata, schedule,
+  source_date = 0,
+  window = "expanding",
+  start = 1,
+  insufficient = "carry",
+  rule = "G",
+  lambda = c(.01, .1)
+)
+```
+
+
+```{r reconstruction-maintenance-summary, echo=TRUE}
+q <- maintenance$schedule_summary
+
+q[, c(
+  "period", "selected",
+  "deployed_model_id", "deployment_action"
+)]
+```
+
+```{r linked-maintenance-verification, include=FALSE}
+stopifnot(
+  q$selected[1] == "B",
+  q$status[2] == "chronological_partition_unavailable",
+  q$deployment_action[2] == "carry_forward",
+  identical(
+    q$deployed_model_id[1],
+    q$deployed_model_id[2]
+  )
+)
+
+p2 <- maintenance$periods[[2]]
+
+ai <- match(p2$adaptation_ids, metadata$id)
+vi <- match(p2$validation_ids, metadata$id)
+
+stopifnot(!anyNA(ai), !anyNA(vi))
+
+origin <- min(metadata$observation[vi])
+
+late <- metadata$id[ai][
+  metadata$response_available[ai] >= origin
+]
+
+reused <- intersect(
+  p2$reference_information_used_ids,
+  p2$validation_ids
+)
+
+reason_text <- if (length(late)) {
+
+  paste0(
+    "Adaptation responses for ",
+    paste(late, collapse = ", "),
+    " were not available strictly before ",
+    "the validation origin at time ", origin, "."
+  )
+
+} else if (length(reused)) {
+
+  paste0(
+    "The validation partition includes previously ",
+    "consumed observations: ",
+    paste(reused, collapse = ", "), "."
+  )
+
+} else {
+
+  paste(
+    "The prescribed partition violates the",
+    "chronological information constraints."
+  )
+}
+```
+
+The first decision selects intercept recalibration (B).
+The second updating decision is unavailable.
+`r reason_text`
+
+The carry-forward policy consequently preserves the previously deployed model. Both periods have the same deployed model identifier. The unavailable decision therefore does not result in a newly fitted or selected predictor.
+
+The first decision also excludes the delayed responses at its decision date (time 20). Selected and deployed predictors therefore need not coincide when information is insufficient.
+
+\Needspace{5\baselineskip}
+
+## Relationship to existing R software {#sec-comparison}
+
+
+`glmnet` supplies regularized fits and paths, including the penalties used by `ridgeShift` [@Friedman2010]. `glmtrans` and `transreg` focus on constructing target predictors from source information in regularized regression [@glmtrans; @Rauschenberger2023]. `predRupdate` supplies procedures for validating and updating existing prediction models [@predRupdate]. `rsample` supplies general resampling tools [@rsample]. Their operations overlap, but they do not form one homogeneous benchmark class.
+
+
+The individual estimation operations performed by ridgeShift can be constructed using existing R software. The contribution therefore concerns their organization and evaluation rather than the mathematical impossibility of implementing them elsewhere.
+
+To illustrate this distinction, consider the source predictor in the Gaussian example. An equivalent pure-ridge objective can be fitted using glmnet when the predictor coordinates, intercept treatment and penalty convention are aligned.
+
+```{r reconstruction-glmnet, echo=TRUE, include=TRUE}
+mu <- mean(S$y)
+s <- sqrt(mean((S$y - mu)^2))
+
+lambda <- sort(fit$lambda, decreasing = TRUE)
+
+reference <- glmnet::glmnet(
+  S$x, (S$y - mu)/s,
+  alpha = 0, lambda = lambda,
+  standardize = FALSE, intercept = TRUE
+)
+
+b <- s * drop(coef(
+  reference, s = fit$selected_penalties["A"]
+))
+
+b[1] <- b[1] + mu
+
+max(abs(b - fit$coefficients[, "A"]))
+```
+
+The response is explicitly standardized within the fitting sample and the coefficients are subsequently transformed back. This calculation illustrates the comparison of the actual ridge objectives, rather than assuming equivalence from nominal penalty values alone.
+
+Constructing the complete updating analysis using individual regression fits additionally requires retaining the source penalty path, implementing recalibration, choosing the retuned source fit, fitting the pooled and target-only candidates, collecting their common validation predictions and applying the selection criteria.
+
+Transfer-learning software addresses complementary estimation problems. In particular, procedures based on multiple source datasets or prior coefficient estimates need not produce the same candidate estimators as the five procedures considered here. Comparing their predictive performance requires attention to the source information supplied and the target observations reserved for selection.
+
+The statistical advantage of a candidate estimator is distinct from the operational advantage of an updating procedure that chooses among several estimators. Our numerical comparisons concern matched objectives and workflows; our predictive investigations concern the specified candidate and allocation sets.
+
+
+
+
+\Needspace{5\baselineskip}
+
+
+
+The allocation and validation interfaces of the existing packages address related problems. For example, glmtrans provides a target-validation proportion for transferable-source detection, while rsample provides general resampling and partitioning procedures. The distinction is not that these operations are unavailable elsewhere, but that ridgeShift coordinates the construction of an information-dependent candidate set, its comparison on common validation observations, and the investigation of the resulting updating decisions.
+
+### Matched logistic recalibration {#sec-matched-logistic}
+We examined agreement with predRupdate using an existing binary numerical fixture with 400 source observations, 80 labeled target observations, 15 predictors and eight penalties. The target observations were divided equally between adaptation and validation. The same retained source predictor and adaptation observations were supplied to ridgeShift, predRupdate and an independent logistic offset regression.
+```{r faculty-predrupdate-evidence, include=FALSE}
+pr_root <- path.expand(Sys.getenv(
+"RIDGESHIFT_PROJECT_ROOT",
+unset = "Evidence/project-root"
+))
+pr_file <- file.path(
+pr_root,
+"publication/ridgeShift_v042_publication_closure",
+"faculty_predRupdate_overlap.rds"
+)
+stopifnot(
+digest::digest(
+file = pr_file,
+algo = "sha256",
+serialize = FALSE
+) ==
+"be81ed328a18abd541606ac6e468bf44784bc602a988d0316d52ca8810857686"
+)
+pr_evidence <- readRDS(pr_file)
+stopifnot(
+identical(
+unname(pr_evidence$package_versions),
+c("0.4.2", "0.2.1")
+),
+all(pr_evidence$probability_agreement$pass),
+identical(
+unname(pr_evidence$decisions[c("F", "G")]),
+c("A", "A")
+),
+length(pr_evidence$adaptation_indices) == 40L,
+length(pr_evidence$validation_indices) == 40L,
+length(intersect(
+pr_evidence$adaptation_indices,
+pr_evidence$validation_indices
+)) == 0L
+)
+```
+Table \@ref(tab:faculty-predrupdate-comparison) reports the retained results of this matched comparison.
+```{r faculty-predrupdate-comparison, echo=FALSE}
+pr_tab <- pr_evidence$validation_results
+names(pr_tab) <- c(
+"Implementation",
+"Retention log loss",
+"Updated log loss"
+)
+knitr::kable(
+pr_tab,
+booktabs = TRUE,
+position = "H",
+digits = 6,
+caption = "Matched logistic intercept recalibration."
+)
+```
+The maximum absolute discrepancy between the recalibrated probabilities from ridgeShift and predRupdate was $2.75\times10^{-10}$. The discrepancy relative to the independent offset regression was $2.22\times10^{-16}$.
+Despite numerical agreement among the implementations, intercept recalibration increased validation log loss from 0.6302 to 0.7268. The minimum-loss and conservative selection rules both retained the source predictor. The remaining candidates also had larger validation losses than retention.
+This comparison distinguishes the estimation of an updated predictor from the decision to adopt it. It concerns the common intercept-recalibration operation rather than a comparative evaluation of every supported updating method. The additional intercept-and-slope recalibration and survival-model functionality of predRupdate is outside the investigated ridgeShift candidate framework.
+The example uses a single existing numerical fixture and does not establish predictive superiority. Earlier transfer-learning comparisons are discussed separately in Section \@ref(sec-earlier-comparisons).
+
+# Numerical and statistical evaluation {#sec-numerical}
+
+The numerical comparisons evaluate the computational procedures developed in Section \@ref(sec-computation).
+
+
+The statistical framework depends on correct estimation and selection calculations. Before interpreting differences in prediction risk, we examine whether the current implementation agrees with independent calculations under common fitting specifications.
+
+Focused version 0.4.2 verification separately examined source-model representations, shift diagnostics, validation specifications, binary estimation, fixed-alpha regularization and chronological maintenance. The corresponding evidence is summarized in [Supplement S1](#supp-s1). Passing these tests establishes specified behavior for the investigated inputs rather than comparative predictive performance.
+
+
+\Needspace{5\baselineskip}
+
+## Numerical agreement {#sec-numerical-agreement}
+
+The computational evaluation varies response family, source and target sample sizes, predictor dimension, and penalty-grid length. The Gaussian and binomial families each use source-target size pairs $(400,80)$, $(1000,200)$ and $(4000,800)$, predictor dimensions $15$, $50$ and $100$, and penalty grids containing eight or 25 values.
+
+The resulting 36 configurations use 18 distinct generated fixtures. The smaller penalty grid is a subset of the larger grid for each fixture. Predictor columns are independently standard normal, the first ten source coefficients are 0.25, and the target intercept differs by 0.3. Gaussian errors have variance one; binary probabilities follow the logistic model. Forty additional predictor rows support numerical prediction comparisons rather than generalization-error estimation.
+
+Each configuration considers two workloads: a source penalty-path calculation and the complete updating workflow. The latter includes tuning, candidate estimation, validation, selection and prediction.
+
+Gaussian reference implementations use cached cross-products with Cholesky factorization and glmnet. Binomial references use an independently implemented Newton method and glmnet. The comparisons use common predictor coordinates, compatible objectives, penalty grids and explicit five-fold tuning plans.
+
+Acceptance requires agreement in fitted coefficients, predictions and validation losses under mixed absolute and relative tolerances, together with appropriate first-order optimality checks. Complete-workflow comparisons additionally require matching selected penalties and decisions.
+
+
+For a reference quantity $u$ and package quantity $v$,
+the numerical comparison requires
+
+\begin{equation}
+|u-v|
+\leq
+\epsilon_{\mathrm{abs}}+
+\epsilon_{\mathrm{rel}}\max(|u|,|v|).
+\label{eq:numerical-agreement-1}
+\end{equation}
+
+The absolute tolerances for coefficients, predictions and
+validation losses are $2\times10^{-5}$, $10^{-4}$ and
+$10^{-5}$, respectively. The relative tolerance is
+$2\times10^{-5}$ throughout. Independent first-order
+optimality discrepancies must not exceed $2\times10^{-5}$.
+The complete-workflow comparison additionally checks
+selected penalties using a numerical equality tolerance
+of $10^{-12}$ and requires identical selected candidates.
+
+
+The original Gaussian glmnet comparisons revealed discrepancies in the response-scaling convention. The reference workflow was corrected by standardizing the Gaussian response within each fitting sample, including internal training folds, and transforming coefficients back to the original units. Only the 36 affected comparisons were repeated. The 108 originally accepted comparisons and the frozen package were preserved.
+
+
+```{r rs-v042-evaluation-setup, include=FALSE}
+rs_pub_root <- Sys.getenv("RIDGESHIFT_EVIDENCE_ROOT", unset = "")
+if (!nzchar(rs_pub_root)) {
+  rs_pub_root <- if (dir.exists("publication/ridgeShift_v042_secondary_analysis"))
+    getwd()
+}
+rs_pub_old <- file.path(rs_pub_root, "publication/ridgeShift_v042_secondary_analysis")
+rs_pub_new <- file.path(rs_pub_root, "publication/ridgeShift_v042_publication_closure")
+rs_pub_read <- function(n, d=rs_pub_old) read.csv(file.path(d,n), stringsAsFactors=FALSE)
+rs_pub_fg <- rs_pub_read("FG_paired_risk.csv")
+rs_pub_tail <- rs_pub_read("selection_regret_tails.csv")
+rs_pub_harm <- do.call(rbind,lapply(c("fixed","adaptive"),function(t)
+  rs_pub_read(paste0(t,"_harmful_update_and_missed_benefit.csv"))))
+stopifnot(nrow(rs_pub_fg)==36L,nrow(rs_pub_tail)==72L,nrow(rs_pub_harm)==72L)
+rs_pub_hsum <- aggregate(cbind(n,updates,retentions,harmful_updates,missed_benefits)~track+rule,rs_pub_harm,sum)
+rs_pub_hsum$harm <- 100*rs_pub_hsum$harmful_updates/rs_pub_hsum$n
+rs_pub_hsum$miss <- 100*rs_pub_hsum$missed_benefits/rs_pub_hsum$n
+rs_pub_hsum$harm_cond <- 100*rs_pub_hsum$harmful_updates/rs_pub_hsum$updates
+rs_pub_hsum$miss_cond <- 100*rs_pub_hsum$missed_benefits/rs_pub_hsum$retentions
+rs_pub_dir <- function(d, metric, higher=FALSE) {
+  f<-d[d$rule=="F",];g<-d[d$rule=="G",];k<-function(x)paste(x$track,x$cell,sep="|")
+  stopifnot(!anyDuplicated(k(f)),!anyDuplicated(k(g)),setequal(k(f),k(g)))
+  g<-g[match(k(f),k(g)),];delta<-g[[metric]]-f[[metric]];if(higher)delta<- -delta
+  do.call(rbind,lapply(c("fixed","adaptive"),function(t){i<-f$track==t; data.frame(track=t,metric=metric,F=sum(delta[i]>1e-9),G=sum(delta[i]< -1e-9),tie=sum(abs(delta[i])<=1e-9))}))
+}
+rs_pub_direction<-do.call(rbind,lapply(c("mean","q90","q95","q99","worst_5pct_mean","oracle_hit_fraction"),function(m)rs_pub_dir(rs_pub_tail,m,m=="oracle_hit_fraction")))
+```
+
+
+Table \@ref(tab:rs-v042-scalability-status) reports the final numerical-equivalence outcomes.
+
+```{r rs-v042-scalability-status, echo=FALSE}
+rs_pub_rec <- file.path(rs_pub_new,"gaussian_glmnet_reconciliation")
+rs_pub_s <- merge(rs_pub_read("design.csv",rs_pub_new),
+                  rs_pub_read("reconciled_status.csv",rs_pub_rec),by="id")
+stopifnot(nrow(rs_pub_s)==144L,all(rs_pub_s$pass==1L),
+          !anyDuplicated(rs_pub_s[c("id","workload","comparator")]))
+rs_pub_gate <- aggregate(cbind(passed=rs_pub_s$pass,
+  attempted=rep(1,nrow(rs_pub_s))),
+  rs_pub_s[c("family","workload","comparator")],sum)
+stopifnot(nrow(rs_pub_gate)==8L,all(rs_pub_gate$attempted==18L))
+paper_table(rs_pub_gate,
+  caption="Final numerical-equivalence gate outcomes after reconciliation.")
+```
+
+
+All 144 investigated comparisons satisfy the final numerical acceptance criteria. The original failures and their correction remain part of the evidence. Six warning occurrences in the binary glmnet evaluation concern small outcome-class counts; numerical agreement does not establish statistical adequacy under sparse outcomes.
+
+
+\Needspace{5\baselineskip}
+
+## Computational cost {#sec-computational-cost}
+
+We examine computational performance after numerical equivalence has been established. The benchmark uses six counterbalanced serial timing blocks, three R-managed allocation measurements, and three fresh-process peak resident-set measurements per accepted method and workload. Numerical-library thread restrictions are imposed before the benchmark processes are launched.
+
+For resource measure $M$, define the matched ratio
+
+\begin{equation}
+\rho_M=
+\frac{M_{\mathrm{comparator}}}{M_{\mathrm{ridgeShift}}}.
+\label{eq:computational-cost-1}
+\end{equation}
+
+The recorded execution environment used R version 4.6.2 (2026-10-29) on the `aarch64-apple-darwin23` platform, with glmnet version 5.2. OpenMP, OpenBLAS, Accelerate/vecLib and MKL thread limits were set to one before the benchmark processes were launched. These restrictions describe the configured execution environment; they do not imply identical performance across numerical-library builds.
+
+Ratios below one favor the comparator. Measurements from different benchmark attempts are not combined into a single ratio.
+
+
+
+Table \@ref(tab:rs-v042-scalability-ratios) summarizes matched computational resource ratios.
+
+```{r rs-v042-scalability-ratios, echo=FALSE}
+rs_pub_ratio_summary <- function(file, label) {
+  d <- rs_pub_read(file,rs_pub_rec)
+  stopifnot(nrow(d)==144L, all(d$pass==1L),
+    all(is.finite(d$comparator_to_ridgeShift)),
+    all(d$comparator_to_ridgeShift>0),
+    !anyDuplicated(d[c("id","workload","method")]))
+  s <- aggregate(comparator_to_ridgeShift~family+workload+method,
+                 d,median)
+  stopifnot(nrow(s)==8L)
+  names(s)[4] <- label
+  s
+}
+rs_pub_rt <- rs_pub_read("reconciled_runtime_ratios.csv",rs_pub_rec)
+rs_pub_ratio_table <- Reduce(function(x,y)
+  merge(x,y,by=c("family","workload","method")),
+  list(
+    rs_pub_ratio_summary("reconciled_runtime_ratios.csv","Runtime"),
+    rs_pub_ratio_summary("reconciled_R_allocation_ratios.csv","R allocation"),
+    rs_pub_ratio_summary("reconciled_RSS_ratios.csv","Peak RSS")))
+paper_table(rs_pub_ratio_table,digits=3,
+  caption="Median configuration-level comparator-to-ridgeShift resource ratios (18 configurations per row). Values below one favor the comparator.")
+```
+
+
+The results do not establish a uniform efficiency advantage for ridgeShift. For Gaussian complete workflows, the median runtime ratios are 0.323 for Cholesky and 0.393 for glmnet. For binary workflows, the corresponding ratios are 0.688 for the independent Newton implementation and 0.056 for glmnet.
+
+The current binary workflow therefore incurs substantial computational overhead relative to the matched glmnet workflow. Gaussian rankings vary more across configurations: some penalty-path and complete-workflow calculations favor ridgeShift.
+
+Cumulative R-managed allocation activity is greater for ridgeShift at the median of each comparator-workload group. These differences do not translate directly into corresponding differences in peak resident memory. For example, the binary glmnet workflow has a median cumulative allocation ratio of 0.026 and a median peak resident-memory ratio of 0.875.
+
+These resource measures answer different questions. Allocation activity describes recorded memory allocation during execution, whereas peak RSS includes other process-level costs. The observed differences do not identify their precise causes without further profiling.
+
+
+
+The configuration-specific runtime comparisons are shown in [Supplement S5](#supp-s5).
+
+
+
+## Numerical stability {#sec-numerical-stability}
+
+Numerical stability was assessed separately from elapsed time. The historical Q6 investigation used the ridgeShift 0.1.2 baseline and retained three qualifications: scale imbalance, wide rank deficiency and the wider design were each marked `QUALIFIED_NUMERICAL_DISCREPANCY`, while the three machine-extreme penalties were not validated. We then authenticated a narrowly scoped ridgeShift 0.4.2 verification using the retained matrices and responses. At $\lambda=10^{-12}$, the SVD and equilibrated-QR calculations were compared with normwise backward-error diagnostics and independent decimal references.
+
+For centered predictors $X_c$ and centered responses $y_c$, the ridge estimator minimizes
+\[
+Q(\beta)=\|y_c-X_c\beta\|_2^2+n\lambda\|\beta\|_2^2.
+\]
+Equivalently, it solves the augmented least-squares problem
+\[
+\min_\beta\left\|\begin{bmatrix}X_c\\\\\sqrt{n\lambda}\,I_p\end{bmatrix}\beta-\begin{bmatrix}y_c\\\\0_p\end{bmatrix}\right\|_2^2.
+\]
+If $D$ is the diagonal matrix of column norms of the augmented design, the equilibrated calculation solves the transformed system after replacing the design by $AD^{-1}$ and then returns $D^{-1}\hat\gamma$. This changes the numerical coordinates but not the penalized objective.
+
+Table \@ref(tab:numerical-stability-current) reports the current-version forward and objective discrepancies. The normalized backward residual is the gradient norm divided by a scale based on the largest singular value of $X_c$, the penalty, the coefficient norm and $\|X_c^\top y_c\|_2$. It measures the perturbation of the penalized normal equations for which the computed solution is exact; it does not imply small coefficient error under severe conditioning. The recovery records show smaller coefficient, prediction, objective and normalized backward-residual discrepancies for equilibrated QR on the scale-imbalance fixture. These results concern the tested fixtures only; they do not establish universal QR superiority and the production SVD implementation is unchanged.
+
+Forward errors compare the computed solution with an independently implemented numerical reference. The normalized backward residual instead measures the perturbation of the penalized normal equations for which that solution is exact; objective agreement can therefore conceal coefficient sensitivity under severe conditioning. Column equilibration changes the numerical coordinates while preserving the original penalized objective and estimand.
+
+The three current-version machine-extreme configurations ($\lambda=10^{-300}$, $1$, and $10^{300}$) were all rejected by the informative guard with the message ``Unsupported numerical scale in ridge factorization.'' Independent 80- and 110-decimal references for the scale-imbalance fixture passed; their relative agreement was $1.45390005\times10^{-79}$.
+
+```{r numerical-stability-current, results='asis', echo=FALSE}
+q6 <- data.frame(
+  Metric = c('Max coefficient error', 'Relative coefficient error',
+             'Max prediction error', 'Objective gap', 'Normalized backward residual'),
+  SVD = c('$6.4566917680\\times10^{-1}$', '$7.7575077604\\times10^{-6}$',
+          '$4.2902809238\\times10^{-6}$', '$2.7475974699\\times10^{-12}$',
+          '$8.9834306519\\times10^{-18}$'),
+  `Equilibrated QR` = c('$2.1830763451\\times10^{-11}$', '$2.6228961048\\times10^{-16}$',
+                        '$1.1741643563\\times10^{-15}$', '$1.9158926019\\times10^{-31}$',
+                        '$1.6295538467\\times10^{-27}$'),
+  check.names = FALSE
+)
+knitr::kable(q6, booktabs=TRUE, escape=FALSE, caption='Current ridgeShift 0.4.2 forward and normalized backward accuracy for the scale-imbalance fixture. Errors compare the fitted coefficients, predictions, objective and normalized backward residual with the retained references; $n=160$, $p=18$, and $\\lambda=10^{-12}$.', label='numerical-stability-current')
+```
+
+The computational findings concern the investigated ordinary cross-sectional ridge workflows, hardware, sample sizes, predictor dimensions and penalty grids. They do not establish computational rankings for arbitrary dimensions, positive-alpha estimation or chronological maintenance.
+
+
+
+
+\Needspace{5\baselineskip}
+
+## Statistical evaluation {#sec-statistical}
+
+We evaluated fixed and adaptive allocation using retained ridgeShift 0.4.2 replication records. The fixed experiment compared three adaptation fractions across three target conditions and three target sample budgets. The adaptive experiment selected an allocation by five-fold cross-validation. The original simulation driver remains unauthenticated; paired and stream-based interpretations are conditional on the recovered design.
+
+For fixed allocations, simultaneous intervals favored the smaller adaptation fraction in 48 of 54 contrasts, the larger fraction in four, and were inconclusive in two. The four contrasts favoring larger adaptation occurred under coefficient shift with the largest target budget. Adaptive allocation had lower risk in 12 of 54 comparisons, fixed allocation in nine, and 33 were inconclusive; these results do not show a consistent adaptive advantage.
+
+Across all 18 adaptive configurations, selection regret exceeded allocation regret; selection accounted for 57.18% to 97.54% of mean total regret. Conservative selection reduced harmful updates but increased missed improvements. It identified an oracle candidate less frequently, yet had lower mean selection regret in 24 of 36 configurations and lower largest-five-percent mean regret in 28. These are design-specific results relative to retrospective finite-set oracles, not evidence that changing a decision rule would cause the corresponding risk change.
+
+The full design, Monte Carlo precision, allocation contrasts, regret decomposition, and secondary selection-error analyses are reported in Supplement S8.
+
+\Needspace{5\baselineskip}
+
+# Application to Ames Housing data {#sec-ames-application}
+We illustrate the updating procedure using the Ames Housing data described by De Cock [@DeCock2011]. The objective is to examine whether a prediction model developed using residential sales in one neighborhood should be retained or updated when observations become available from another neighborhood.
+The source sample comprises 443 North Ames properties and the target sample comprises 267 College Creek properties. The response is sale price, measured in thousands of U.S. dollars. The predictors are above-grade living area, overall quality, year built, garage capacity and basement area. Predictor standardization uses means and standard deviations calculated from the source sample.
+The target observations are partitioned into 40 adaptation, 40 validation and 187 independent assessment observations. Candidate construction and selection therefore use 80 labeled target observations. The remaining observations are excluded from both operations.
+All five updating candidates are available because the source development observations are retained. At an adaptation fraction of 0.5, the candidates are compared using squared-error loss on the common validation observations. We inspect the retained fitted object rather than re-estimate the candidate predictors.
+
+```{r supplement-ames-setup-v042, include=FALSE}
+ames_candidates <- utils::read.csv(
+  "data/rjournal_v042/ames_candidate_validation.csv",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+ames_summary <- utils::read.csv(
+  "data/rjournal_v042/ames_application_summary.csv",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+split_manifest <- utils::read.csv(
+  "data/rjournal_v042/ames_split_manifest.csv",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+
+stopifnot(
+  nrow(ames_candidates) == 5L,
+  nrow(ames_summary) == 2L,
+  sum(split_manifest$role == "source") == 443L,
+  sum(split_manifest$role == "adaptation") == 40L,
+  sum(split_manifest$role == "validation") == 40L,
+  sum(split_manifest$role == "held_out_test") == 187L
+)
+
+```
+
+
+```{r ames-evidence-recovery, include=FALSE}
+ames_root <- path.expand(Sys.getenv(
+"RIDGESHIFT_PROJECT_ROOT",
+unset = "Evidence/project-root"
+))
+ames_archive_file <- file.path(
+ames_root,
+"publication/ridgeShift_v042_publication_closure",
+"ridgeShift_0.4.2_ames_reproducibility.tar.gz"
+)
+stopifnot(
+digest::digest(
+file = ames_archive_file,
+algo = "sha256",
+serialize = FALSE
+) ==
+"3d67bd1c37cb1dc55fd16ca66dc26538105270de93c3b21ad9151e9b0ffb25cf"
+)
+ames_dir <- local({
+d <- tempfile("ames-qualified-")
+dir.create(d)
+members <- untar(ames_archive_file, list = TRUE)
+stopifnot(
+length(members) > 0L,
+!any(grepl(
+"^/|(^|/)\\.\\.(/|$)", members
+))
+)
+stopifnot(system2(
+"tar",
+c(
+"-xzf", shQuote(ames_archive_file),
+"-C", shQuote(d)
+)
+) == 0L)
+expected <- c(
+"ames_analysis_data.csv" =
+"3d3a42fd8d343fba52d0ea53971c7cdb594433edd71fba808ef03f97132110c5",
+"ames_application_summary.csv" =
+"84c1b6f65091759a4768bcec60bed1ef2d2b46abc4d156ebec7e30a982c343e8",
+"ames_candidate_validation.csv" =
+"f8dea17df264c15f9f9096231c11a158b9af41626053c74cb02339aebd8324b4",
+"ames_held_out_predictions.csv" =
+"72d1ead9a6d0dbcb4df7145104c3b40ef71648051fead0dc1ed93734c8a0b788",
+"ames_ridgeShift_0.4.2_fit.rds" =
+"a8e4b036d15a7c7598ce462501a3bc7192905dad2a518d8e546f6738b4141337",
+"ames_split_manifest.csv" =
+"72eefbfe6a0b10f5ab22e6af15a57215cd7c471629c4007a14c7918ddbf44a71"
+)
+available <- list.files(
+d, recursive = TRUE, full.names = TRUE
+)
+inputs <- vapply(
+names(expected),
+function(n) {
+hit <- available[basename(available) == n]
+stopifnot(length(hit) == 1L)
+hit
+},
+character(1)
+)
+observed <- vapply(
+inputs,
+function(p) digest::digest(
+file = p,
+algo = "sha256",
+serialize = FALSE
+),
+character(1)
+)
+stopifnot(
+identical(
+unname(observed),
+unname(expected)
+)
+)
+qualified <- unique(dirname(inputs))
+if (length(qualified) == 1L) {
+qualified
+} else {
+common <- file.path(d, "qualified-inputs")
+dir.create(common)
+stopifnot(all(file.copy(inputs, common)))
+common
+}
+})
+ames_archived <- TRUE
+```
+
+```{r ames-retained-object, echo=FALSE}
+ames_fit <- readRDS(file.path(
+  ames_dir, "ames_ridgeShift_0.4.2_fit.rds"))
+invisible(selected(ames_fit))
+```
+
+```{r ames-assessment-recovery, include=FALSE}
+ames_check <- function() {
+  rd <- function(n) read.csv(file.path(ames_dir,n), check.names=FALSE,
+                             stringsAsFactors=FALSE)
+  d <- rd("ames_analysis_data.csv")
+  sp <- rd("ames_split_manifest.csv")
+  pr <- rd("ames_held_out_predictions.csv")
+  cv <- rd("ames_candidate_validation.csv")
+  sm <- rd("ames_application_summary.csv")
+  saved_cv <- read.csv("data/rjournal_v042/ames_candidate_validation.csv",
+    stringsAsFactors=FALSE, check.names=FALSE)
+  saved_sm <- read.csv("data/rjournal_v042/ames_application_summary.csv",
+    stringsAsFactors=FALSE, check.names=FALSE)
+  jc <- match(saved_cv$candidate,cv$candidate)
+  js <- match(saved_sm$rule,sm$rule)
+  stopifnot(!anyDuplicated(cv$candidate),!anyDuplicated(sm$rule),
+    nrow(saved_cv)==5L,nrow(cv)==5L,nrow(saved_sm)==2L,nrow(sm)==2L,
+    !anyNA(c(jc,js)),
+    isTRUE(all.equal(saved_cv,cv[jc,,drop=FALSE],check.attributes=FALSE)),
+    isTRUE(all.equal(saved_sm,sm[js,,drop=FALSE],check.attributes=FALSE)))
+  # Reconcile IDs and roles against the retained manuscript split.
+  archived_split <- read.csv("data/rjournal_v042/ames_split_manifest.csv",
+    stringsAsFactors=FALSE, check.names=FALSE)
+  stopifnot(nrow(d)==2930L, nrow(sp)==710L, nrow(pr)==187L,
+    !anyDuplicated(d$dataset_row), !anyDuplicated(sp$dataset_row),
+    !anyDuplicated(pr$dataset_row), !anyNA(d$dataset_row),
+    !anyNA(sp$dataset_row), !anyNA(pr$dataset_row),
+    !anyDuplicated(archived_split$dataset_row),
+    setequal(sp$dataset_row, archived_split$dataset_row))
+  j <- match(sp$dataset_row, archived_split$dataset_row)
+  stopifnot(identical(as.character(sp$role),
+    as.character(archived_split$role[j])),
+    identical(as.character(sp$neighborhood),
+      as.character(archived_split$neighborhood[j])))
+  ids <- function(role) sp$dataset_row[sp$role==role]
+  si <- match(ids("source"),d$dataset_row)
+  ai <- match(ids("adaptation"),d$dataset_row)
+  vi <- match(ids("validation"),d$dataset_row)
+  ti <- match(pr$dataset_row,d$dataset_row)
+  stopifnot(length(si)==443L,length(ai)==40L,length(vi)==40L,
+    length(ti)==187L,!anyNA(c(si,ai,vi,ti)),
+    setequal(pr$dataset_row,ids("held_out_test")),
+    length(unique(c(si,ai,vi,ti)))==710L,
+    length(unique(d$neighborhood[si]))==1L,
+    length(unique(d$neighborhood[c(ai,vi,ti)]))==1L,
+    d$neighborhood[si[1]]!=d$neighborhood[ti[1]],
+    identical(as.character(sp$neighborhood),
+      as.character(d$neighborhood[match(sp$dataset_row,d$dataset_row)])))
+  predictors <- c("living_area","quality","year_built",
+                  "garage_capacity","basement_area")
+  X <- as.matrix(d[,predictors])
+  stopifnot(is.numeric(X),all(is.finite(X[c(si,ai,vi,ti),])),
+    is.numeric(d$sale_price_1000_usd))
+  center <- colMeans(X[si,,drop=FALSE])
+  scale <- apply(X[si,,drop=FALSE],2,sd)
+  stopifnot(all(is.finite(scale)),all(scale>0))
+  X <- sweep(sweep(X,2,center,"-"),2,scale,"/")
+  B <- as.matrix(ames_fit$coefficients)
+  codes <- LETTERS[1:5]
+  stopifnot(nrow(B)==6L,setequal(colnames(B),codes),
+    all(is.finite(B)),identical(unname(selected(ames_fit)),c("E","E")))
+  # Match the saved coefficients by name, not by an assumed column order.
+  norm <- function(x) gsub("[^a-z0-9]","",tolower(x))
+  rn <- norm(rownames(B))
+  alias <- list(c("livingarea","grlivarea"),c("quality","overallqual"),
+    c("yearbuilt"),c("garagecapacity","garage","garagecars"),
+    c("basementarea","basement","totalbsmtsf"))
+  i <- vapply(alias,function(a) {
+    hit <- which(rn %in% a)
+    stopifnot(length(hit)==1L)
+    hit
+  },integer(1))
+  intercept <- which(rn %in% c("intercept","beta0","constant"))
+  stopifnot(length(intercept)==1L,length(unique(c(intercept,i)))==6L)
+  B <- B[c(intercept,i),codes,drop=FALSE]
+  vp <- cbind(1,X[vi,,drop=FALSE]) %*% B
+  val <- colMeans((vp-d$sale_price_1000_usd[vi])^2)
+  vm <- ames_fit$decisions$F$validation_mse[codes]
+  stopifnot(all(is.finite(val)),max(abs(val-vm))<1e-5,
+    max(abs(val-cv$validation_MSE_1000_USD2[match(codes,cv$candidate)]))<.0001)
+  # Assess exactly the recorded test IDs in the prediction file's order.
+  obs <- 1000*d$sale_price_1000_usd[ti]
+  pred <- 1000*cbind(1,X[ti,,drop=FALSE]) %*% B
+  stopifnot(all(is.finite(c(obs,pred))),
+    max(abs(obs-pr$observed_sale_price_USD))<.02,
+    max(abs(pred[,"E"]-pr$predicted_F_USD))<.02,
+    max(abs(pred[,"E"]-pr$predicted_G_USD))<.02)
+  errors <- pred-obs
+  rmse <- sqrt(colMeans(errors^2)); mae <- colMeans(abs(errors))
+  stopifnot(all(sm$selected_candidate=="E"),
+    all(abs(rmse["E"]-sm$test_RMSE_USD)<.02),
+    all(abs(mae["E"]-sm$test_MAE_USD)<.02),
+    abs(rmse["E"]-25612.34)<.02,abs(mae["E"]-18317.37)<.02)
+  list(ok=TRUE, validation=val, rmse=rmse, mae=mae,
+       archived=ames_archived)
+}
+ames_result <- tryCatch(ames_check(),error=function(e) {
+  message("AMES recovery check failed: ",conditionMessage(e))
+  list(ok=FALSE, reason=conditionMessage(e))
+})
+if (ames_result$ok) {
+  cat("AMES: ID, split, validation losses and original E predictions reconcile.\n")
+} else cat("AMES: original selected-candidate results retained.\n")
+```
+
+
+Both selection rules choose the target-only ridge estimator, E. Table \@ref(tab:ames-main-comparison) reports the validation losses and independent assessment errors.
+```{r ames-main-comparison, echo=FALSE}
+stopifnot(isTRUE(ames_result$ok))
+codes <- LETTERS[1:5]
+vm <- ames_result$validation[codes]
+r <- ames_result$rmse[codes]
+m <- ames_result$mae[codes]
+stopifnot(
+max(abs(vm - c(
+751.7457457, 579.5082125, 719.5920853,
+559.0274503, 488.1246459
+))) < 0.001,
+max(abs(r - c(
+30783.06303, 28361.95836, 30199.42235,
+27577.97024, 25612.34364
+))) < 0.02,
+max(abs(m - c(
+17888.18648, 17621.13956, 17492.54917,
+16100.80559, 18317.36663
+))) < 0.02,
+identical(names(which.min(vm)), "E"),
+identical(names(which.min(r)), "E"),
+identical(names(which.min(m)), "D")
+)
+knitr::kable(
+data.frame(
+Candidate = codes,
+Strategy = c(
+"Retention",
+"Recalibration",
+"Source retuning",
+"Pooled ridge",
+"Target-only ridge"
+),
+"Validation MSE" = round(unname(vm), 4),
+"Test RMSE (USD)" = round(unname(r), 2),
+"Test MAE (USD)" = round(unname(m), 2),
+check.names = FALSE
+),
+booktabs = TRUE,
+position = "H",
+caption = paste(
+"Ames Housing: validation MSE",
+"(thousands of dollars squared)",
+"and independent assessment errors."
+)
+)
+```
+The selected target-only predictor has lower RMSE than retention, whereas candidate D (pooled ridge) has the lowest MAE. The held-out prediction records explain this reversal: the five largest squared residuals account for 40.97\% of candidate E's squared-error loss and 58.88\% of candidate D's. E therefore reduces the largest errors while retaining more moderate absolute deviations. The residual analysis is descriptive; it uses the retained fitted coefficients and held-out observations, does not refit the historical models, and does not alter the original selection.
+The analysis data and partition have previously been reproduced using AmesHousing version 0.0.4 and the recorded random-number configuration. The numerical results are reconstructed from the authenticated application archive during manuscript rendering. The exact historical script originally used to fit the models remains unauthenticated.
+This application concerns geographical transfer between two neighborhoods and a single target partition. It does not establish temporal model drift or the general superiority of target-only estimation. The target-population quantities required for exact prediction-risk and regret calculations are unknown.
+
+\Needspace{5\baselineskip}
+
+# Discussion and Conclusions {#sec-discussion}
+
+The benefit of additional adaptation observations must be assessed in terms of the predictor eventually selected.
+The fixed-allocation experiments illustrate this difficulty.
+Smaller adaptation fractions generally yield lower prediction risk when target observations are scarce.
+Under coefficient shift, however, some larger-sample comparisons favor allocating more observations to estimation.
+The results do not support a common allocation across the investigated settings, nor do they establish a consistent advantage for adaptive allocation.
+
+The regret decomposition helps explain the limited gains observed under adaptive allocation.
+In all investigated adaptive configurations, mean selection regret exceeds mean allocation regret.
+The comparison between F and G also suggests that oracle identification alone is an insufficient measure of selection quality.
+Although F identifies minimum-risk candidates more frequently, G avoids some of the larger prediction losses incurred by unsuccessful updates.
+This comes at the cost of retaining predictors for which better alternatives are available.
+The practical choice between the two rules depends on how these errors are valued.
+
+The numerical comparisons support the implementation under common estimation objectives and tuning specifications.
+Reusing the singular-value decomposition avoids repeated matrix factorizations along a Gaussian ridge path, but the observed computational performance does not consistently favor ridgeShift.
+The historical Q6 qualifications show that agreement in predictions or objective values does not by itself certify coefficient accuracy under severe scale imbalance. The authenticated 0.4.2 verification confirms substantially smaller forward and backward errors for equilibrated QR in the tested scale-imbalance fixture, while leaving the production SVD solver unchanged and making no universal solver claim.
+The binomial workflow, in particular, requires further computational improvement.
+The package is intended to support the investigation of updating decisions using established estimation methods rather than to provide a uniformly faster alternative to existing solvers.
+
+The simulation results are conditional on the specified regression relationships, candidate procedures, and allocation fractions.
+The exact Gaussian prediction-risk calculation requires population quantities that are generally unavailable in applications.
+Extending the investigation to dependent observations and sparse binary outcomes would require attention to the uncertainty of the validation criterion.
+The conservative rule is not a calibrated hypothesis test, and neither selection rule explicitly accounts for the practical costs of unsuccessful updating and missed improvement.
+In sequential applications, these costs may accumulate across decision periods.
+The retained simulation records permit reconstruction of the reported results, but authentication of the original executed simulation driver remains necessary for independent regeneration.
+
+The distinction between allocation and selection regret provides a basis for further development of model-updating procedures.
+Within the settings considered here, reducing the uncertainty associated with choosing a predictor warrants at least as much attention as refining the allocation of observations used to estimate it.
+
+\Needspace{5\baselineskip}
+
+
+The empirical application also illustrates a distinction between the criterion used to select a predictor and alternative criteria used for independent assessment. The selected target-only predictor improves squared-error performance relative to retention but not absolute-error performance. This result supports criterion-specific interpretation of an updating decision rather than treating predictive improvement as a property independent of the chosen loss.
+
+The regret benchmarks are retrospective. Their decomposition characterizes excess risk relative to the realized candidate and allocation sets, rather than the improvement necessarily attainable by changing an implementable decision rule. The numerical and empirical investigations do not establish the universal superiority of either selection rule.
+
+```{=latex}
+\par
+\Needspace{6\baselineskip}
+\hypertarget{sec-reproducibility}{}
+\phantomsection\label{sec-reproducibility}
+\pdfbookmark[1]{Software availability and reproducibility}{rs-bm-sec-reproducibility}
+
+
+
+\subsection*{Software availability and reproducibility}
+```
+
+
+
+The ridgeShift package is hosted on GitHub at <https://github.com/sdbambil1/ridgeShift> under the MIT license. The implementation investigated in this article corresponds to version 0.4.2, identified by tag [v0.4.2](https://github.com/sdbambil1/ridgeShift/tree/v0.4.2).
+
+The retained reproducibility archive contains the authenticated software release, historical generating manifest, original replication-level records, numerical fixtures, benchmark drivers, resource measurements, and independent reconstruction procedures. The original unsuccessful Gaussian glmnet comparisons and their corrected replacements are preserved.
+
+The reported statistical summaries and computational comparisons can be reconstructed from the retained evidence without refitting the historical models. Reconstruction of these summaries is distinguished from independent regeneration of the original simulation datasets, for which the exact executed historical driver remains unauthenticated. Additional reproducibility information is provided in [Supplement S5](#supp-s5).
+The Q6 script, evidence object, report and SHA-256 manifest are retained in the archive with explicit 0.1.2 provenance. The current 0.4.2 numerical drivers, result tables, decimal reference implementation, execution log, environment record and acceptance register are retained under `publication/numerical_stability_recovery`; their 13-file manifest matches the independently recorded SHA-256.
+
+
+\Needspace{5\baselineskip}
+
+```{=latex}
+\par
+\Needspace{6\baselineskip}
+\hypertarget{sec-ai-declaration}{}
+\phantomsection\label{sec-ai-declaration}
+\pdfbookmark[1]{Declaration of Generative AI Use}{rs-bm-sec-ai-declaration}
+\subsection*{Declaration of Generative AI Use}
+```
+
+
+
+
+
+
+OpenAI tools assisted with manuscript revision, literature discovery, mathematical exposition, and the preparation and execution of reconstructed analysis code. The authors remain responsible for the scientific content, verification of computational results, interpretation of findings, and accuracy of citations. 
+
+
+
+
+
+
+
+
+\Needspace{5\baselineskip}
+
+```{=latex}
+\par
+\Needspace{6\baselineskip}
+\hypertarget{sec-supplements}{}
+\phantomsection\label{sec-supplements}
+\pdfbookmark[1]{Supplementary materials}{rs-bm-sec-supplements}
+\subsection*{Supplementary materials}
+```
+
+
+
+
+
+These materials report the version 0.4.2 allocation analyses, focused capability checks, Ames Housing application results, and reproducibility information.
+
+
+\Needspace{5\baselineskip}
+
+```{=latex}
+\par
+\Needspace{6\baselineskip}
+\hypertarget{supp-s1}{}
+\phantomsection\label{supp-s1}
+\pdfbookmark[2]{S1. Focused capability verification}{rs-bm-supp-s1}
+\subsubsection*{S1. Focused capability verification}
+```
+
+
+The focused verification used an isolated installation of the ridgeShift 0.4.2 source archive. Each driver applied independent numerical calculations or prespecified behavioral gates to its stated functions and inputs. A gate count is a count of checks, not a count of independent datasets or replications. Table \@ref(tab:capability-verification) summarizes the scope and outcomes; the underlying drivers, inputs, and logs must accompany the public reproducibility archive.
+
+| Capability area | Verification evidence |
+|:---|:---|
+| Source models and paths | 18 gates passed; independent numerical comparisons were at floating-point precision |
+| Shift diagnostics | 21 gates passed across diagnostic calculations and graphical execution |
+| Sequential maintenance | 25 gates and 44 graphical executions passed; maximum absolute numerical discrepancy was $7.11\times10^{-15}$ |
+| Binary models | 31 gates and 48 graphical executions passed |
+| Fixed-alpha regularization | Gaussian and binomial workflows checked at $\alpha=0.5$ and $\alpha=1$, including KKT conditions and prediction and risk calculations |
+| Validation and uncertainty | 25 assertions passed, including IID, HAC, clustered covariance, chronology, availability, and separation checks |
+
+Table: (\#tab:capability-verification) Focused version 0.4.2 capability checks.
+
+These checks demonstrate behavior for the tested cases. They are not a comparison of runtime or memory use and do not establish external validity.
+
+
+\begingroup
+\small
+\setlength{\tabcolsep}{3pt}
+
+
+\Needspace{5\baselineskip}
+
+```{=latex}
+\par
+\Needspace{6\baselineskip}
+\hypertarget{supp-s2}{}
+\phantomsection\label{supp-s2}
+\pdfbookmark[2]{S2. Complete fixed-allocation contrasts}{rs-bm-supp-s2}
+\subsubsection*{S2. Complete fixed-allocation contrasts}
+```
+
+
+The fixed-allocation contrasts are paired within replication. Positive estimates indicate higher risk at the larger adaptation fraction. Holm-adjusted $p$-values and Bonferroni simultaneous 95% intervals are reported for the 54-contrast family.
+```{=latex}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+```
+```{r supplement-fixed-v042, results='asis', echo=FALSE}
+fixed <- utils::read.csv(
+  "data/rjournal_v042/fixed_allocation_inference_with_classification.csv",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+stopifnot(nrow(fixed) == 54L)
+
+fixed_table <- fixed[, c(
+  "scenario", "budget", "rule", "contrast",
+  "estimate_high_minus_low",
+  "simultaneous_95_low", "simultaneous_95_high",
+  "p_holm", "classification"
+)]
+fixed_table$classification <- ifelse(
+  grepl("smaller", fixed_table$classification), "smaller",
+  ifelse(grepl("larger", fixed_table$classification), "larger", "inconclusive")
+)
+names(fixed_table) <- c(
+  "Scenario", "Target n", "Rule", "Contrast",
+  "Estimate", "Simultaneous lower", "Simultaneous upper",
+  "Holm p", "Classification"
+)
+
+paper_table(
+  fixed_table,
+  format = "latex",
+  booktabs = TRUE,
+  longtable = TRUE,
+  digits = 6,
+  caption = "All paired fixed-allocation risk contrasts. Positive estimates indicate higher risk for the larger adaptation fraction."
+)
+```
+```{=latex}
+\setlength{\tabcolsep}{6pt}
+\small
+```
+
+
+
+\Needspace{5\baselineskip}
+
+```{=latex}
+\par
+\Needspace{6\baselineskip}
+\hypertarget{supp-s3}{}
+\phantomsection\label{supp-s3}
+\pdfbookmark[2]{S3. Adaptive allocation comparisons and regret}{rs-bm-supp-s3}
+\subsubsection*{S3. Adaptive allocation comparisons and regret}
+```
+
+
+Adaptive-versus-fixed contrasts compare independent simulation runs with 1,000 adaptive and 3,500 fixed replications per cell. Negative estimates favor adaptive allocation. Welch standard errors and degrees of freedom were used; intervals are Bonferroni simultaneous 95% intervals and $p$-values are Holm-adjusted over the 54 comparisons.
+```{=latex}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+```
+```{r supplement-adaptive-v042, results='asis', echo=FALSE}
+adaptive <- utils::read.csv(
+  "data/rjournal_v042/adaptive_vs_fixed_inference_with_classification.csv",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+stopifnot(nrow(adaptive) == 54L)
+
+adaptive_table <- adaptive[, c(
+  "scenario", "budget", "rule", "contrast",
+  "estimate_adaptive_minus_fixed",
+  "simultaneous_95_low", "simultaneous_95_high",
+  "p_holm", "classification"
+)]
+adaptive_table$classification <- ifelse(
+  grepl("adaptive", adaptive_table$classification), "adaptive",
+  ifelse(grepl("fixed", adaptive_table$classification), "fixed", "inconclusive")
+)
+names(adaptive_table) <- c(
+  "Scenario", "Target n", "Rule", "Contrast",
+  "Estimate: adaptive minus fixed",
+  "Simultaneous lower", "Simultaneous upper",
+  "Holm p", "Classification"
+)
+
+paper_table(
+  adaptive_table,
+  format = "latex",
+  booktabs = TRUE,
+  longtable = TRUE,
+  digits = 6,
+  caption = "All independent adaptive-versus-fixed risk comparisons. Negative estimates favor adaptive allocation."
+)
+```
+```{=latex}
+\setlength{\tabcolsep}{6pt}
+\small
+```
+
+
+The regret components are summarized by scenario, budget, and rule. They are descriptive cell means; the component differences were not subjected to a separate hypothesis test.
+```{r supplement-regret-v042, results='asis', echo=FALSE}
+regret <- utils::read.csv(
+  "data/rjournal_v042/adaptive_regret_summary_by_cell.csv",
+  stringsAsFactors = FALSE,
+  check.names = FALSE
+)
+stopifnot(nrow(regret) == 18L)
+
+regret_table <- regret[, c(
+  "scenario", "budget", "rule", "selected_risk",
+  "allocation_regret", "selection_regret", "total_regret",
+  "selection_share_of_total"
+)]
+names(regret_table) <- c(
+  "Scenario", "Target n", "Rule", "Risk",
+  "Allocation", "Selection", "Total", "Selection %" 
+)
+regret_table$`Selection %` <- 100 * regret_table$`Selection %`
+
+paper_table(
+  regret_table,
+  format = "latex",
+  booktabs = TRUE,
+  longtable = TRUE,
+  digits = 5,
+  caption = "Mean selected risk and regret components for the adaptive policy. Selection share is expressed as a percentage."
+)
+```
+
+\endgroup
+
+
+\Needspace{5\baselineskip}
+
+
+### S4. Ames application provenance {#supp-s4 -}
+The empirical application is presented in Section \@ref(sec-ames-application). The original analysis data, fitted object, split manifest, prediction records, execution information and verification procedure are retained in the independently qualified private application archive. Its data lineage and partition have been reproduced, and the numerical results have been reconstructed without refitting the historical models. Authentication of the original executed fitting script remains outstanding.
+\Needspace{5\baselineskip}
+```{=latex}
+\par
+\Needspace{6\baselineskip}
+\hypertarget{supp-s5}{}
+\phantomsection\label{supp-s5}
+\pdfbookmark[2]{S5. Computational reproducibility}{rs-bm-supp-s5}
+\subsubsection*{S5. Computational reproducibility}
+```
+
+
+The fixed-allocation experiment used 3,500 replications per scenario--budget cell, for 31,500 generated datasets. The adaptive experiment used 1,000 replications per scenario--budget cell, for 9,000 datasets. Both used master seed 2001 and L'Ecuyer-CMRG streams. Independent inference summaries were computed from the saved replication-level decisions.
+
+The Ames application used ridgeShift 0.4.2, seed 2001, source-only predictor standardization, and a 40/40/187 target adaptation, validation, and test split. Its split manifest and fitted object are retained with the application evidence. The software archive used for the capability checks has SHA-256 `7ffa59ce172a64c0f6f42bbc2fed842ac3e86cee2d25f33d19ace3bef0b0831b`.
+
+The accompanying `data/rjournal_v042/asset_manifest.csv` records file sizes and checksums for the result tables included with this manuscript copy.
+
+
+Figure \@ref(fig:rs-v042-scalability-plot) presents configuration-specific runtime comparisons.
+
+
+```{=latex}
+\begingroup
+\RenewDocumentCommand{\includegraphics}{s O{} m}{%
+  \RSManuscriptGraphics[
+    width=0.95\linewidth,
+    height=0.39\textheight,
+    keepaspectratio
+  ]{#3}%
+}
+```
+
+```{r rs-v042-scalability-plot, echo=FALSE, fig.width=7, fig.height=6, fig.cap="Matched comparator-to-ridgeShift full-workflow runtime ratios for the 25-penalty grid. Values above one favor ridgeShift. Each point uses measurements from the same benchmark attempt.", fig.pos="H", out.width="85%"}
+rs_pub_times <- rs_pub_rt[rs_pub_rt$workload=="workflow" &
+  rs_pub_rt$L==25,]
+stopifnot(nrow(rs_pub_times)==36L)
+oldpar <- par(mfrow=c(2,3),mar=c(3.5,3.5,2,0.5),oma=c(2,1,0,0))
+for(fam in c("gaussian","binomial")) for(pp in c(15,50,100)){
+  z <- rs_pub_times[rs_pub_times$family==fam & rs_pub_times$p==pp,]
+  stopifnot(nrow(z)==6L)
+  plot(range(z$ns),range(c(1,z$comparator_to_ridgeShift)),
+       type="n",log="xy",xlab="",ylab="",main=paste(fam,"p =",pp))
+  abline(h=1,lty=3,col="grey50")
+  methods <- c(if(fam=="gaussian")"Cholesky" else "Newton","glmnet")
+  for(j in seq_along(methods)){
+    v <- z[z$method==methods[j],]
+    v <- v[order(v$ns),]
+    lines(v$ns,v$comparator_to_ridgeShift,type="b",pch=j,lty=j)
+  }
+  if(pp==15)legend("bottomleft",methods,pch=1:2,lty=1:2,bty="n",cex=.7)
+}
+mtext("Source sample size",side=1,outer=TRUE)
+mtext("Comparator / ridgeShift runtime",side=2,outer=TRUE)
+par(oldpar)
+```
+
+```{=latex}
+\endgroup
+```
+
+
+\FloatBarrier
+
+\Needspace{5\baselineskip}
+
+```{=latex}
+\par
+\Needspace{6\baselineskip}
+\hypertarget{supp-s6}{}
+\phantomsection\label{supp-s6}
+\pdfbookmark[2]{S6. Chronological maintenance example data}{rs-bm-supp-s6}
+\clearpage
+
+\subsubsection*{S6. Chronological maintenance example data}
+```
+
+
+The setup below defines the observations, delayed outcomes, decision schedule and initial predictor used in Section \@ref(sec-maintenance).
+
+```{r maintenance-data-listing, ref.label="maintenance-example-data", eval=FALSE, echo=TRUE, include=TRUE}
+```
+
+\Needspace{5\baselineskip}
+
+```{=latex}
+\par
+\Needspace{6\baselineskip}
+\hypertarget{supp-s7}{}
+\phantomsection\label{supp-s7}
+\pdfbookmark[2]{S7. Recovery of the Ames assessment comparison}{rs-bm-supp-s7}
+\subsubsection*{S7. Recovery of the Ames assessment comparison}
+```
+
+
+
+The recovery for Section \@ref(sec-ames-application) joins the retained analysis data, split manifest and assessment predictions by `dataset_row`. Source-sample means and standard deviations are used to standardize the predictors. The executable source checks the 443/40/40/187 partition, the five validation losses, observed assessment responses, the recorded E predictions and the assessment errors. The six required numerical input files are authenticated against the qualified application archive. No historical models are refitted. The original executed fitting script remains unauthenticated.
+
+
+```{=latex}
+\clearpage
+\par
+\Needspace{6\baselineskip}
+\hypertarget{supp-s8}{}
+\phantomsection\label{supp-s8}
+\pdfbookmark[2]{S8. Detailed statistical evaluation}{rs-bm-supp-s8}
+\subsubsection*{S8. Detailed statistical evaluation}
+```
+
+The statistical investigation evaluates the selection rules introduced in Section \@ref(sec-selection), using the population-risk and regret definitions in Sections \@ref(sec-risk) and \@ref(sec-regret).
+
+
+Numerical equivalence establishes that the investigated implementations calculate compatible estimators and decisions. It does not establish whether those decisions produce suitable predictors.
+
+The statistical experiments examine three related consequences of limited target information: the effect of fixed allocations on selected prediction risk, the value of selecting the allocation adaptively, and the reliability of the candidate selection rule.
+
+The experiments use authenticated replication-level records from ridgeShift 0.4.2. The original generating manifest has been recovered, and candidate risks and regret identities have been independently reconstructed from the retained records. The original executed simulation driver has not been authenticated. Inferential statements relying on its replication matching and random-number stream assignments remain conditional on the recorded design.
+
+
+\Needspace{5\baselineskip}
+
+
+
+The design is summarized using the aims, data-generating mechanisms, estimands, methods and performance measures structure of Morris et al. [@Morris2019]. The fixed experiment evaluates the prediction risk of the selected predictor at prespecified allocations. The adaptive experiment evaluates the additional decision of selecting the allocation from the available target observations.
+Table \@ref(tab:simulation-design-summary) summarizes the common design and the differences between the two experiments.
+```{r simulation-design-summary, echo=FALSE}
+knitr::kable(
+data.frame(
+Component = c(
+"Source sample and dimension",
+"Target conditions",
+"Target budgets",
+"Adaptation fractions",
+"Updating methods",
+"Fixed experiment",
+"Adaptive experiment",
+"Allocation selection",
+"Performance measures",
+"Random-number configuration"
+),
+Specification = c(
+"400 observations; 15 predictors",
+"No, intercept and coefficient shift",
+"30, 80 and 200",
+"0.50, 2/3 and 0.80",
+"Candidates A--E; rules F and G",
+"3,500 replications per cell",
+"1,000 replications per cell",
+"Five-fold outer cross-validation",
+"Exact risk, regret and decision errors",
+"Seed 2001; L'Ecuyer-CMRG"
+)
+),
+booktabs = TRUE,
+position = "H",
+caption = "Summary of the Gaussian simulation design."
+)
+```
+The experiments comprise 31,500 fixed-allocation and 9,000 adaptive-allocation datasets. Each fixed replication contributes six decisions, corresponding to three adaptation fractions and two rules. Each adaptive replication contributes two final decisions. The resulting 189,000 fixed and 18,000 adaptive decisions are not counts of independent generated datasets.
+The principal estimands are the expected target risk of the selected predictor, expected risk differences between updating procedures, the expected regret components, and probabilities of the defined selection errors. All expectations concern repeated datasets generated under a specified scenario and target budget.
+For a replication-level measure $Z_r$, the Monte Carlo standard error of its estimated mean is
+\[
+\widehat{\operatorname{MCSE}}(\overline Z)
+=
+\frac{s_Z}{\sqrt{B}},
+\]
+where $s_Z$ is its sample standard deviation across the $B$ replications. Paired comparisons use the standard deviation of the replication-level differences; comparisons between the independently generated fixed and adaptive experiments use independent-sample standard errors.
+Table \@ref(tab:simulation-mcse-summary) summarizes the achieved Monte Carlo precision from the retained simulation summaries.
+```{r simulation-mcse-summary, echo=FALSE}
+knitr::kable(
+data.frame(
+Experiment = c(
+"Fixed", "Adaptive",
+"Fixed", "Adaptive",
+"Adaptive", "Adaptive"
+),
+Measure = c(
+"Selected risk", "Selected risk",
+"Selection regret", "Selection regret",
+"Allocation regret", "Total regret"
+),
+Minimum = c(
+0.000290, 0.000643,
+0.000204, 0.000535,
+0.000063, 0.000538
+),
+Maximum = c(
+0.005241, 0.008351,
+0.005209, 0.008300,
+0.000700, 0.008324
+)
+),
+digits = 6,
+booktabs = TRUE,
+position = "H",
+caption = "Ranges of achieved Monte Carlo standard errors across the investigated configurations."
+)
+```
+These ranges describe the precision of the estimated simulation performance measures, rather than uncertainty about an individual fitted predictor. They describe the achieved precision and are not presented as retrospectively specified replication-count targets.
+For an unconditional decision-error probability $p$, the maximum Bernoulli Monte Carlo standard error under independent replications is $1/(2\sqrt{B})$. This gives bounds of 0.00845 and 0.01581 for the fixed and adaptive experiments, respectively. These bounds concern individual configurations. They do not apply directly to conditional probabilities, paired rule contrasts or pooled fixed-allocation counts.
+The historical simulation-driver limitation remains relevant to Monte Carlo uncertainty estimates that depend on replication matching and stream independence.
+
+### Fixed adaptation-validation allocation {#sec-fixed-allocation}
+
+Selected risk is evaluated using the population-risk definition in Equation \ref{eq:risk-1}.
+
+
+
+
+
+
+
+
+
+The fixed-allocation experiment examines how adaptation fraction affects the exact target-population risk of the model selected by validation. The source sample had $n_S=400$ observations and $p=15$ predictors, with error variance one. The source coefficient vector contained five ones, five values of 0.5, and five zeros; predictor covariance was $\Sigma_{ij}=0.5^{|i-j|}$. The target conditions were no shift, an intercept shift of $\sqrt{0.1}$, and a covariance-normalized coefficient perturbation with quadratic magnitude 0.1.
+
+Target sample budgets were $n_T\in\{30,80,200\}$ and adaptation fractions were $\mathcal A=\{0.50,2/3,0.80\}$. Each of the nine scenario--budget cells used 3,500 replications. Both selection rules, F and G, selected among candidates A--E at each allocation. The rerun used ridgeShift 0.4.2, master seed 2001, and the archived L'Ecuyer-CMRG stream configuration.
+
+For two fractions $a<b$, the paired risk contrast within replication $r$ and selection rule $q$ was
+\begin{equation}
+\Delta_{r,q}(b,a)
+=R_{r,b,\widehat k_{r,b,q}}-R_{r,a,\widehat k_{r,a,q}}.
+\label{eq:fixed-allocation-1}
+\end{equation}
+Positive differences favor the smaller adaptation fraction. Pairing by generated replication gives 54 contrasts: three allocation pairs, two rules, and nine scenario--budget cells. Holm-adjusted $p$-values and Bonferroni simultaneous 95% intervals were calculated for this family.
+
+Across the 54 contrasts, simultaneous intervals favored the smaller adaptation fraction in 48 cases, favored the larger fraction in four, and were inconclusive in two. All four contrasts favoring the larger fraction occurred under coefficient shift with 200 target observations. For example, under no shift with 30 observations and Rule F, the 80%-minus-50% contrast was 0.08498 (simultaneous 95% interval 0.06736 to 0.10260), favoring 50% adaptation. Under coefficient shift with 200 observations and Rule F, the same contrast was -0.01922 (interval -0.02141 to -0.01704), favoring 80% adaptation.
+
+These comparisons evaluate selected risk under the specified candidates, rules, and allocation fractions. They do not isolate the effects of candidate estimation and validation-sample size, and the 54 contrasts are related comparisons rather than independent experiments.
+
+Figure \@ref(fig:v042-fixed-risk) summarizes the risk profiles across the three scenarios, budgets and selection rules.
+
+```{r v042-fixed-risk, echo=FALSE, fig.cap="Mean selected target risk by fixed adaptation fraction, scenario, target sample size, and validation rule. Points show replication means; vertical bars show plus or minus 1.96 Monte Carlo standard errors. These bars describe Monte Carlo error and are not the simultaneous intervals used for paired allocation contrasts.", out.width="92%", fig.pos="!htbp"}
+knitr::include_graphics("figures_v042_revision/fixed-risk-by-allocation.png")
+```
+
+```{=latex}
+\FloatBarrier
+```
+
+
+
+
+\Needspace{5\baselineskip}
+
+### Adaptive allocation and regret {#sec-adaptive-allocation}
+
+
+The adaptive experiment evaluated whether selecting the adaptation fraction from the target data improved exact target-population risk relative to prespecified fractions. It used the same generating conditions and target budgets, with 1,000 replications in each of the nine scenario--budget cells. Candidates A--E and selection rules F and G were used throughout.
+
+The target pool in each adaptive replication was randomly ordered and assigned to five balanced outer folds. For outer fold $j$, the remaining observations were randomly reordered. At each fraction $a\in\mathcal A$, the first $\lfloor a(n_T-|I_j|)\rfloor$ observations formed the adaptation sample and the remainder formed the internal validation sample. The excluded fold was not used to fit or select candidates. The allocation score was the observation-weighted out-of-fold mean squared error,
+\begin{equation}
+\widehat C_q(a)=\frac{1}{n_T}\sum_{j=1}^{5}\sum_{i\in I_j}
+\{Y_i-\widehat f_{a,q}^{(-j)}(X_i)\}^2.
+\label{eq:adaptive-allocation-1}
+\end{equation}
+The fraction with the smallest score was selected separately for F and G; ties were resolved by the first minimum in ascending allocation order. This step selects the allocation and does not apply the conservative rule's one-standard-error criterion across allocations.
+
+After allocation selection, the full target pool was randomly reordered to construct the final adaptation and validation samples at each fraction. Exact prediction risk was evaluated using the known target-population parameters. The fixed-allocation and adaptive experiments used distinct replication streams and different replication counts. Therefore, adaptive-minus-fixed risk comparisons are independent-sample comparisons, with 1,000 adaptive and 3,500 fixed replications per scenario--budget--rule--allocation combination. Welch comparisons, Holm-adjusted $p$-values, and Bonferroni simultaneous 95% intervals were used for the 54 prespecified contrasts.
+
+In these comparisons, adaptive allocation had lower selected risk than the fixed alternative in 12 of 54 cases; fixed allocation had lower risk in nine, and 33 were inconclusive. The results provide no consistent evidence that this adaptive procedure reduces risk relative to prespecified allocations. Inconclusive comparisons do not establish equivalence.
+
+For each adaptive scenario--budget--rule cell, allocation regret is the excess risk of the selected allocation relative to the best investigated allocation-and-candidate combination. Selection regret is the excess risk of the selected candidate relative to the best candidate available at that selected allocation. These components sum to total regret relative to the finite allocation-and-candidate-set oracle.
+
+
+Mean selection regret exceeded mean allocation regret in all 18 adaptive configurations. Expressed as a percentage of mean total regret, the selection component ranged from 57.18\% to 97.54\%. The proportion is estimated as the ratio of the mean selection regret to the mean total regret, rather than the mean of replication-specific regret proportions.
+This decomposition identifies the larger component of observed excess risk relative to the retrospective finite-set oracle. It does not establish that improving the selection rule would produce a corresponding reduction in prediction risk. The components remain conditional on the investigated candidate procedures, allocation fractions and data-generating conditions. No separate hypothesis test of their differences is claimed. Uncertainty intervals for the ratio of component means would require accounting for covariance between the components.
+
+The fixed and adaptive experiments address different decisions. The fixed experiment compares allocation fractions on shared generated datasets. The adaptive experiment evaluates allocation selection and compares its selected risk with independently generated fixed-policy results. The results are specific to the studied data-generating conditions and do not imply a universally preferred allocation.
+
+Figure \@ref(fig:v042-regret) compares the two mean regret components across the adaptive configurations.
+
+```{r v042-regret, echo=FALSE, fig.cap="Mean allocation regret versus mean selection regret across the 18 adaptive simulation cells. The dashed line marks equal regret. Horizontal and vertical bars show plus or minus 1.96 Monte Carlo standard errors for the corresponding component means.", out.width="92%", fig.pos="!htbp"}
+knitr::include_graphics("figures_v042_revision/adaptive-regret-decomposition.png")
+```
+
+```{=latex}
+\FloatBarrier
+```
+
+
+
+
+
+
+
+
+\Needspace{5\baselineskip}
+
+### Selection reliability and the consequences of selection errors {#sec-selection-reliability}
+
+The regret decomposition identifies candidate selection as an important contributor to mean total regret. This motivates a more detailed examination of the selection rules themselves.
+
+One measure of selection quality is the frequency with which a rule identifies a candidate attaining the within-allocation oracle risk. Another is the excess risk incurred when the selected candidate does not attain that reference.
+
+These measures need not order the selection rules identically. Writing $S_q$ for within-allocation selection regret under rule $q$, the identity
+
+\begin{equation}
+E(S_q)
+=
+\Pr(S_q>0)E(S_q\mid S_q>0)
+\label{eq:selection-reliability-1}
+\end{equation}
+
+distinguishes the probability of selecting a non-oracle candidate from the expected severity of such a decision. This identity concerns the exact zero-regret event; numerical oracle-membership summaries use the recorded tolerance of $10^{-9}$.
+
+The retained fixed-allocation experiment comprises 31,500 generated datasets evaluated at three fractions using F and G. The adaptive experiment comprises 9,000 datasets. We reconstruct the candidate-level oracle risks and selected risks rather than regenerate these datasets.
+
+For the paired rule comparison, the replication-level contrast is
+
+\begin{equation}
+D_r=R_{r,G}-R_{r,F}.
+\label{eq:selection-reliability-2}
+\end{equation}
+
+The estimated mean contrast is $\overline D$, with paired Monte Carlo standard error $s_D/\sqrt{N}$. Negative differences favor G. Bonferroni simultaneous intervals concern separate families of 27 fixed and nine adaptive contrasts. These secondary analyses are exploratory, and their paired interpretation remains conditional on authentication of the historical stream-generation procedure.
+
+
+
+The paired risk comparisons are summarized in Table \@ref(tab:rs-v042-fg-inference).
+
+```{r rs-v042-fg-inference, echo=FALSE}
+paper_table(as.data.frame.matrix(with(rs_pub_fg, table(track,direction))),
+  caption="Provisional directions of paired risk differences using simultaneous intervals. Inconclusive does not imply equivalence.")
+```
+
+
+Conservative selection has lower descriptive mean risk in 18 of the 27 fixed configurations and six of the nine adaptive configurations. Its relative advantage is more evident under small target budgets. Under intercept and coefficient shifts with larger budgets, some comparisons instead favor minimum-loss selection.
+
+Mean risk alone does not describe the severity of unfavorable selection. We therefore examine empirical upper quantiles of selection regret and the mean of its largest 5% of replication values. These tail summaries are descriptive; simultaneous statistical significance is not asserted for them.
+
+
+
+Table \@ref(tab:rs-tail-directions) compares oracle identification and the severity of selection regret.
+
+```{r rs-tail-directions, echo=FALSE}
+rs_pub_names <- c(mean="Mean selection regret",q90="90th percentile",q95="95th percentile",q99="99th percentile",worst_5pct_mean="Mean of largest 5%",oracle_hit_fraction="Oracle-hit frequency (higher is better)")
+rs_pub_d <- data.frame(Criterion=unname(rs_pub_names),
+  `Fixed: F`=rs_pub_direction$F[rs_pub_direction$track=="fixed"],
+  `Fixed: G`=rs_pub_direction$G[rs_pub_direction$track=="fixed"],
+  `Adaptive: F`=rs_pub_direction$F[rs_pub_direction$track=="adaptive"],
+  `Adaptive: G`=rs_pub_direction$G[rs_pub_direction$track=="adaptive"],check.names=FALSE)
+paper_table(rs_pub_d,caption="Number of configurations favoring each rule for selection-regret summaries and oracle-hit frequency.")
+```
+
+
+Rule F identifies an oracle candidate more frequently in all 36 configurations. Nevertheless, G produces smaller mean selection regret in 24 configurations and smaller mean regret among the largest 5% in 28.
+
+The results establish an important distinction within the investigated designs. Identifying an oracle candidate less frequently can be accompanied by smaller average excess risk and less severe unfavorable selection decisions. This is consistent with a conservative rule avoiding some costly updates rather than identifying the oracle more accurately.
+
+
+
+Figure \@ref(fig:rs-v042-regret-figure) relates differences in mean selection regret to differences in upper-tail regret.
+
+```{r rs-v042-regret-figure, echo=FALSE, fig.width=7, fig.height=3.8, fig.cap="Difference (G minus F) in mean regret and the mean of the largest 5% of regrets across fixed and adaptive configurations. Values below zero favor conservative selection.", out.width="95%", fig.pos="!htbp"}
+rs_pub_f<-rs_pub_tail[rs_pub_tail$rule=="F",]
+rs_pub_g<-rs_pub_tail[rs_pub_tail$rule=="G",]
+rs_pub_key<-function(x)paste(x$track,x$cell,sep="|")
+rs_pub_g<-rs_pub_g[match(rs_pub_key(rs_pub_f),rs_pub_key(rs_pub_g)),]
+rs_pub_x<-rs_pub_g$mean-rs_pub_f$mean
+rs_pub_y<-rs_pub_g$worst_5pct_mean-rs_pub_f$worst_5pct_mean
+plot(rs_pub_x,rs_pub_y,pch=ifelse(rs_pub_f$track=="fixed",19,1),
+ xlab="Difference in mean selection regret",ylab="Difference in largest-5% mean regret")
+abline(h=0,v=0,lty=2,col="grey50");legend("bottomright",c("Fixed","Adaptive"),pch=c(19,1),bty="n")
+```
+
+```{=latex}
+\FloatBarrier
+```
+
+
+
+
+\Needspace{5\baselineskip}
+
+### Harmful updating and missed improvement {#sec-updating-errors}
+
+The previous comparison does not indicate whether an unfavorable decision involves updating unnecessarily or retaining an existing predictor when improvement is available.
+
+Let $k_q$ and $a_q$ denote the candidate and allocation selected by rule $q$. With numerical tolerance $\epsilon=10^{-9}$, define the harmful-update indicator
+
+\begin{equation}
+H_q=
+\mathbb{1}\{
+k_q\ne A,\;
+R_{a_q,k_q}-R_{a_q,A}>\epsilon
+\},
+\label{eq:updating-errors-1}
+\end{equation}
+
+and the missed-improvement indicator
+
+\begin{equation}
+M_q=
+\mathbb{1}\{
+k_q=A,\;
+R_{a_q,A}-R_{a_q}^{*}>\epsilon
+\}.
+\label{eq:updating-errors-2}
+\end{equation}
+
+The tolerance distinguishes numerical equality; it is not an economic materiality threshold.
+
+Unconditional frequencies use all decisions as the denominator. Conditional frequencies use the number of updates or retentions, respectively. The aggregate counts are descriptive, since a fixed-experiment dataset contributes decisions at several allocations.
+
+
+
+Table \@ref(tab:rs-harmful-summary) distinguishes unconditional and conditional updating-error frequencies.
+
+```{r rs-harmful-summary, echo=FALSE}
+rs_pub_table <- rs_pub_hsum[c("track","rule","n","harm","miss","harm_cond","miss_cond")]
+names(rs_pub_table)<-c("Allocation","Rule","Decisions","Harmful (%)","Missed (%)","Harmful | update (%)","Missed | retain (%)")
+paper_table(rs_pub_table,digits=2,caption="Frequencies of harmful updates and missed improvements, unconditional and conditional on the action taken.")
+```
+
+
+Across the fixed configurations, harmful updates account for 26.28% of F decisions and 9.57% of G decisions. Missed improvements increase from 7.97% to 46.88%. The corresponding adaptive-experiment frequencies exhibit the same trade-off.
+
+G reduces harmful updating in every investigated configuration, including when conditioning on an update, but increases the unconditional frequency of missed improvements in every configuration.
+
+The decision to retain an existing predictor can consequently protect against some deteriorations in prediction performance while preventing some attainable improvements. Neither rule is uniformly preferable. Their relative usefulness depends on the magnitude and frequency of the competing consequences.
+
+
+\Needspace{5\baselineskip}
+
+### Relationship to earlier predictive comparisons {#sec-earlier-comparisons}
+
+The earlier comparative evaluation of ridgeShift version 0.2.0 investigated transfer-learning estimators and full-budget target estimation. Under the investigated combined-shift condition, conservative updating improved upon source retention, but did not uniformly outperform the alternative estimators.
+
+Those comparisons concern an earlier package version and distinct operational information sets. We do not treat them as a current-version predictive benchmark or claim universal predictive superiority for ridgeShift.
+
+
+
+\Needspace{5\baselineskip}
+
+

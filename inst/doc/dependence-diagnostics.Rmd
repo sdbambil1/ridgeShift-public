@@ -1,0 +1,94 @@
+---
+title: "Dependence-aware loss diagnostics"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Dependence-aware loss diagnostics}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+## Interpretation
+
+The dependence-adjusted covariance procedures described here retain their established Gaussian scope. Binary and sequential inferential intervals remain unsupported.
+
+For each validation observation form the four paired improvements: loss(A) minus loss(B), loss(C), loss(D) and loss(E). The target diagnostic is the covariance matrix of their sample means, conditional on the fitted candidates and realized validation design.
+IID covariance is the centered cross-product matrix divided by n*(n-1). It assumes independent observations with an appropriate common sampling interpretation.
+Bartlett HAC uses ordered observations and weights 1-h/(lag+1) for lags h=1,...,lag. Autocovariances use denominator n and the final long-run covariance is divided by n-1.
+HAC requires an explicit integer lag from zero through n-1 and appropriately ordered equally spaced times. Irregular observation times are unsupported.
+One-way cluster covariance aggregates centered improvements within groups, using G/(G-1) times the cross-product of cluster sums divided by n^2.
+Clusters must provide a defensible independent-cluster sampling interpretation. Few clusters, dominant clusters and short validation samples can produce unreliable diagnostics.
+Experimental G substitutes the requested covariance-based standard error for the conventional IID threshold. It remains distinct from ordinary G and is not a formal hypothesis test.
+Neither covariance correction nor more conservative selection removes selection-induced optimism or guarantees improved prediction.
+
+```{r data-fit}
+library(ridgeShift)
+set.seed(2001)
+sx <- cbind(x1 = sin((1:40)/5), x2 = cos((1:40)/7))
+tx <- cbind(x1 = sin((1:40)/6), x2 = cos((1:40)/8))
+sy <- 1 + sx[, 1] - 0.3 * sx[, 2] + sin(1:40)/5
+ty <- 1.4 + 0.8 * tx[, 1] - 0.3 * tx[, 2] + cos(1:40)/5
+penalties <- c(0.001, 0.01, 0.1, 1)
+fit <- rs_update(sx, sy, tx, ty, allocation = 0.5,
+                 lambda = penalties, target_order = 1:40)
+```
+
+## IID diagnostics
+
+```{r iid}
+iid_fit <- rs_update(sx, sy, tx, ty,
+  lambda=penalties, target_order=1:40,
+  uncertainty=rs_uncertainty('iid', experimental_G=TRUE))
+iid_fit$q7$uncertainty$standard_errors
+iid_fit$q7$uncertainty$experimental_G
+```
+
+## HAC diagnostics
+
+```{r hac}
+sm <- list(ids = paste0('S', 1:40),
+           time = 2*(1:40),
+           predictor_available = 2*(1:40),
+           label_available = 2*(1:40)+1)
+tm <- list(ids = paste0('T', 1:40),
+           time = 2*(41:80),
+           predictor_available = 2*(41:80),
+           label_available = 2*(41:80)+1)
+cfg <- rs_validation(
+  source = list(method='chronological', initial=20L, horizon=5L),
+  pooled = list(method='chronological', initial=30L, horizon=5L),
+  target = list(method='chronological', initial=10L, horizon=4L),
+  source_meta=sm, target_meta=tm,
+  partition_mode='chronological', audit='full')
+temporal_fit <- rs_update(sx, sy, tx, ty,
+  target_order=1:40, lambda=penalties, validation=cfg)
+temporal_fit$decisions
+hac_fit <- rs_update(sx, sy, tx, ty,
+  lambda=penalties, target_order=1:40, validation=cfg,
+  uncertainty=rs_uncertainty('hac', lag=2L,
+                             experimental_G=TRUE))
+hac_fit$q7$uncertainty$covariance
+```
+
+## Cluster diagnostics
+
+```{r cluster}
+cfg_group <- rs_validation(
+  source=list(method='grouped', k=4L),
+  pooled=list(method='grouped', k=4L),
+  target=list(method='grouped', k=4L),
+  source_meta=list(ids=paste0('S', 1:40),
+    groups=rep(paste0('SG', 1:8), each=5)),
+  target_meta=list(ids=paste0('T', 1:40),
+    groups=rep(paste0('TG', 1:8), each=5)),
+  partition_mode='grouped', audit='full')
+group_fit <- rs_update(sx, sy, tx, ty,
+  target_order=1:40, lambda=penalties, validation=cfg_group)
+group_fit$decisions
+cluster_fit <- rs_update(sx, sy, tx, ty,
+  lambda=penalties, target_order=1:40, validation=cfg_group,
+  uncertainty=rs_uncertainty('cluster', experimental_G=TRUE))
+cluster_fit$q7$uncertainty$standard_errors
+cluster_fit$q7$uncertainty$limitations
+```
+
+The small illustrative group configuration is computationally convenient but cannot establish reliable asymptotic inference.

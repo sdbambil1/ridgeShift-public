@@ -1,0 +1,109 @@
+---
+title: "Validation and reproducible allocation"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Validation and reproducible allocation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+## Information sets
+
+Binary updating uses the stabilized-floor adaptation count. Without an explicit partition record, the first adaptation-count entries of target_order form the adaptation set and the remaining entries form the selection-validation set. When target_order is omitted, ordinary and grouped binary workflows use supplied row order; chronological binary workflows order by declared observation time. All applicable group, identity and information-availability restrictions still apply. Explicit partitions must have the required sizes. Ordinary binary tuning assigns fold identities cyclically in the supplied fitting-set order, using five folds by default or fewer when required by sample size. The default fold count is min(5, n); explicit ordinary specifications may choose a supported fold count. Determinism establishes repeatability, not statistical representativeness. Outcome-, risk-score- or subgroup-ordered observations can produce unsuitable partitions or folds. For exchangeable observations, a scientifically justified random ordering or explicit fold assignment may be supplied. Do not indiscriminately shuffle temporal or dependent data. Use compatible chronological or grouped validation plans where appropriate and respect all declared information availability restrictions. Binary allocation RNG registries are unsupported.
+
+Source, pooled and target tuning plans operate on their own fitting information sets. The final target-selection sample is distinct from the target adaptation sample.
+The ordinary generator uses method='ordinary' and k. Explicit plans can supply fold_id, splits containing train and assess indices, or a compatible plan object.
+Chronological generators use method='chronological', initial, horizon and optional step, window and gap. Omitting window permits expanding-window validation; specifying window requests a rolling restriction.
+Temporal metadata use ids, time, label_available and predictor_available. Training event times plus the gap must precede assessment origins; training labels must be available strictly before the origin, and training predictors must be available by it.
+Grouped validation uses method='grouped', k and group identifiers. Training and assessment groups must be disjoint. Grouped outer partitions also separate validation groups from source and adaptation groups.
+Explicit temporal or grouped plans should include the corresponding restriction and compatible metadata. Explicit indices refer to the information set for that tuning role.
+Gaussian nonordinary outer validation requires explicit target_order or allocation-specific partitions. Binary default ordering is family-specific; see the deterministic binary partitioning description. Each partition contains adaptation and validation indices of the required sizes.
+The built-in partition modes are ordinary, chronological and grouped. No combined chronological-and-grouped generator is advertised.
+A valid index plan does not establish that user-prepared predictors or transformations are leakage-free. External assessment data must remain independent of fitting, tuning and candidate selection.
+
+```{r data}
+library(ridgeShift)
+set.seed(2001)
+sx <- cbind(x1 = sin((1:40)/5), x2 = cos((1:40)/7))
+tx <- cbind(x1 = sin((1:40)/6), x2 = cos((1:40)/8))
+sy <- 1 + sx[, 1] - 0.3 * sx[, 2] + sin(1:40)/5
+ty <- 1.4 + 0.8 * tx[, 1] - 0.3 * tx[, 2] + cos(1:40)/5
+penalties <- c(0.001, 0.01, 0.1, 1)
+```
+
+## Explicit validation
+
+```{r explicit}
+cfg_explicit <- rs_validation(
+  source=list(fold_id=rep(1:4, length.out=40)),
+  pooled=list(fold_id=rep(1:4, length.out=60)),
+  target=list(fold_id=rep(1:4, length.out=20)),
+  audit='full')
+explicit_fit <- rs_update(sx, sy, tx, ty,
+  target_order=1:40, lambda=penalties,
+  validation=cfg_explicit)
+explicit_fit$decisions
+```
+
+## Chronological validation
+
+Training labels must be available before the assessment origin. The following artificial times illustrate that restriction.
+
+```{r chronological}
+sm <- list(ids = paste0('S', 1:40),
+           time = 2*(1:40),
+           predictor_available = 2*(1:40),
+           label_available = 2*(1:40)+1)
+tm <- list(ids = paste0('T', 1:40),
+           time = 2*(41:80),
+           predictor_available = 2*(41:80),
+           label_available = 2*(41:80)+1)
+cfg <- rs_validation(
+  source = list(method='chronological', initial=20L, horizon=5L),
+  pooled = list(method='chronological', initial=30L, horizon=5L),
+  target = list(method='chronological', initial=10L, horizon=4L),
+  source_meta=sm, target_meta=tm,
+  partition_mode='chronological', audit='full')
+temporal_fit <- rs_update(sx, sy, tx, ty,
+  target_order=1:40, lambda=penalties, validation=cfg)
+temporal_fit$decisions
+```
+
+## Grouped validation
+
+Choose grouped validation when prediction concerns new groups rather than additional observations from already observed groups.
+
+```{r grouped}
+cfg_group <- rs_validation(
+  source=list(method='grouped', k=4L),
+  pooled=list(method='grouped', k=4L),
+  target=list(method='grouped', k=4L),
+  source_meta=list(ids=paste0('S', 1:40),
+    groups=rep(paste0('SG', 1:8), each=5)),
+  target_meta=list(ids=paste0('T', 1:40),
+    groups=rep(paste0('TG', 1:8), each=5)),
+  partition_mode='grouped', audit='full')
+group_fit <- rs_update(sx, sy, tx, ty,
+  target_order=1:40, lambda=penalties, validation=cfg_group)
+group_fit$decisions
+```
+
+## Allocation randomization
+
+In Gaussian workflows, default sequential randomization consumes RNG draws in execution order. Equal initial seeds do not imply equal realized folds when the fitting sequence changes.
+A retained allocation registry uses L'Ecuyer-CMRG streams for source tuning and allocation-specific operations.
+Within a compatible retained registry, allocation reordering or removal preserves registered stream identities. Extension preserves existing assignments when the registry itself is retained.
+Independently regenerating a registry with a changed allocation set need not preserve the same mapping. Newly registered adjacent floating-point allocation identities are rejected when extending an existing registry.
+Explicit folds do not require random fold construction. Registry construction restores caller RNG state; legacy sequential fitting can consume RNG draws. Failed Q7 fitting restores its initial RNG state.
+The registry is a reproducibility mechanism, not a production parallel-fitting interface.
+
+```{r registry}
+reg <- rs_allocation_registry(c(0.5, 0.75), seed=2001)
+cfg_registry <- rs_validation(
+  randomization='registry', registry=reg, audit='full')
+p <- rs_sensitivity(sx, sy, tx, ty,
+  allocations=c(0.5, 0.75), target_order=1:40,
+  lambda=penalties, validation=cfg_registry)
+p$decisions
+```
+

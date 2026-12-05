@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>Getting started with ridgeShift</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">Getting started with ridgeShift</h1>
+
+
+
+<div id="predictive-model-updating" class="section level2">
+<h2>Predictive model updating</h2>
+<p>ridgeShift compares updating strategies for Gaussian and binary
+logistic prediction models when labeled target observations are limited.
+The source and target must have compatible numeric predictors,
+consistent measurement units and compatible outcome definitions.
+Gaussian and binary logistic ridge are supported; count, Gamma,
+survival, quantile, mixed-effects, tree-based and neural-network models
+are outside the supported scope. Causal inference and unlabeled
+adaptation are not implemented.</p>
+<p>Source information may consist of raw observations, external
+regression coefficients, compatible fitted lm or binomial glm models,
+supported ridge glmnet models, compatible source regularization paths,
+Gaussian sufficient statistics, or stored predictions. Use
+rs_source_model to construct an external source representation. Adapter
+restrictions, coefficient coordinates and provenance must be
+respected.</p>
+<p>Candidate A requires a usable retained prediction function or aligned
+stored predictions. Candidate B additionally requires labeled adaptation
+observations and, for binary outcomes, finite usable source link
+predictions and an identifiable intercept. Candidate C requires a
+compatible source coefficient path or information sufficient to
+construct it. Candidate D requires individual source and target
+adaptation observations and supported pooled tuning. Gaussian sufficient
+statistics alone do not provide pooled cross-validation. Candidate E
+requires sufficient labeled target adaptation observations and valid
+tuning. Not every source representation supports every candidate.
+Missing information and estimation failures are reported explicitly.</p>
+<p>Use rs_sensitivity for adaptation-validation allocation comparisons,
+rs_stability for descriptive selection stability and materiality, and
+rs_shift for distribution diagnostics. Use rs_maintain for fixed,
+rolling or expanding chronological maintenance with declared predictor
+and outcome availability, including delayed responses and independent
+assessment. Binary outcomes use numeric 0/1 coding with event 1, and
+selection uses log loss or Brier score. Gaussian analytical population
+risk is not applicable to binary outcomes. Policy G is a predictive
+heuristic, not a significance test or confidence guarantee. Fixed
+polynomial terms, interactions and other externally constructed numeric
+basis functions can be used when their definitions agree across domains.
+Normally distributed observations are not required merely to calculate
+squared-error ridge predictions. Additional assumptions are needed for
+population-risk and inferential interpretations.</p>
+<p>The following deterministic example illustrates the workflow. It is
+not evidence of a particular empirical advantage.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(ridgeShift)</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">2001</span>)</span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>sx <span class="ot">&lt;-</span> <span class="fu">cbind</span>(<span class="at">x1 =</span> <span class="fu">sin</span>((<span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>)<span class="sc">/</span><span class="dv">5</span>), <span class="at">x2 =</span> <span class="fu">cos</span>((<span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>)<span class="sc">/</span><span class="dv">7</span>))</span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a>tx <span class="ot">&lt;-</span> <span class="fu">cbind</span>(<span class="at">x1 =</span> <span class="fu">sin</span>((<span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>)<span class="sc">/</span><span class="dv">6</span>), <span class="at">x2 =</span> <span class="fu">cos</span>((<span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>)<span class="sc">/</span><span class="dv">8</span>))</span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a>sy <span class="ot">&lt;-</span> <span class="dv">1</span> <span class="sc">+</span> sx[, <span class="dv">1</span>] <span class="sc">-</span> <span class="fl">0.3</span> <span class="sc">*</span> sx[, <span class="dv">2</span>] <span class="sc">+</span> <span class="fu">sin</span>(<span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>)<span class="sc">/</span><span class="dv">5</span></span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a>ty <span class="ot">&lt;-</span> <span class="fl">1.4</span> <span class="sc">+</span> <span class="fl">0.8</span> <span class="sc">*</span> tx[, <span class="dv">1</span>] <span class="sc">-</span> <span class="fl">0.3</span> <span class="sc">*</span> tx[, <span class="dv">2</span>] <span class="sc">+</span> <span class="fu">cos</span>(<span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>)<span class="sc">/</span><span class="dv">5</span></span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a>penalties <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="fl">0.001</span>, <span class="fl">0.01</span>, <span class="fl">0.1</span>, <span class="dv">1</span>)</span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">rs_update</span>(sx, sy, tx, ty, <span class="at">allocation =</span> <span class="fl">0.5</span>,</span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>                 <span class="at">lambda =</span> penalties, <span class="at">target_order =</span> <span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>)</span></code></pre></div>
+</div>
+<div id="candidate-interpretation" class="section level2">
+<h2>Candidate interpretation</h2>
+<p>The following worked example and detailed MSE interpretation concern
+Gaussian ridge updating. For binary logistic updating, A retains the
+source probability function, B estimates an intercept offset, C retunes
+a compatible source path, and D and E use pooled and target-only
+logistic ridge respectively. Eligible binary candidates use the same
+declared proper loss for validation. See ridgeShift-binomial for the
+family-specific objective and safeguards.</p>
+<p>A (retain): select the source penalty by source-domain validation and
+retain its source-fitted intercept and slopes. B (recalibrate): retain
+the selected source slopes and replace the intercept by the
+adaptation-sample mean of outcome minus the retained slope prediction. C
+(retune): evaluate the source-fitted penalty path on target adaptation
+observations and select the path member with minimum adaptation MSE. No
+target observations are used to refit that source path. D (pool):
+combine source and target adaptation observations; select a penalty
+using the pooled tuning plan and fit ridge on the pooled sample. E
+(target only): select a penalty on target adaptation observations and
+fit ridge using only those observations. A protects the established
+model from unnecessary changes; B addresses an intercept shift; C
+changes shrinkage along the source path; D uses additional source
+information; E avoids transferring historical coefficients or
+observations. Each strategy can perform poorly under incompatible shifts
+or insufficient information. No strategy is universally preferable.</p>
+<p>All candidates are compared on the same held-out selection-validation
+sample within an allocation. F selects the smallest candidate validation
+MSE. Exact ties are resolved by the first candidate in A-E order. G
+first selects the best updating alternative in B-E order. For each
+validation observation, improvement is the squared loss of A minus the
+squared loss of that alternative. G switches only when the mean paired
+improvement strictly exceeds its conventional standard error, calculated
+as the sample standard deviation divided by the square root of the
+validation sample size. Otherwise G retains A. Equality at the threshold
+leads to retention. Exact ties are not replaced by a numerical
+tolerance. G is a predictive selection heuristic, not a significance
+test, confidence procedure or guarantee of beneficial updating. Choosing
+the empirically best alternative creates selection uncertainty and
+possible optimism.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">summary</span>(fit)</span></code></pre></div>
+<pre><code>## Ridge update
+## Adaptation: 20 rows | Validation: 20 rows
+## Minimum validation MSE: Fit target-only ridge
+## Conservative selection: Fit target-only ridge
+## 
+## Candidate scores (held-out validation MSE; lower is better)
+##                strategy validation_mse penalty
+## A   Retain source model       0.269075   0.001
+## B Recalibrate intercept       0.071458   0.001
+## C Retune source penalty       0.269075   0.001
+## D      Fit pooled ridge       0.220961   0.001
+## E Fit target-only ridge       0.042681   0.010
+## F: minimum MSE; G: conservative one-SE selection.
+## 
+## Conservative rule
+## Best update: Fit target-only ridge
+## Mean paired improvement: 0.22639
+## One-standard-error threshold: 0.044998
+## Decision: Switch to the update</code></pre>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>fit<span class="sc">$</span>selected_penalties</span></code></pre></div>
+<pre><code>##     A     B     C     D     E 
+## 0.001 0.001 0.001 0.001 0.010</code></pre>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="fu">predict</span>(fit, tx[<span class="dv">1</span><span class="sc">:</span><span class="dv">3</span>, , <span class="at">drop =</span> <span class="cn">FALSE</span>], <span class="at">rule =</span> <span class="st">&#39;G&#39;</span>)</span></code></pre></div>
+<pre><code>## [1] 1.285986 1.403788 1.519945</code></pre>
+</div>
+<div id="allocation-sensitivity" class="section level2">
+<h2>Allocation sensitivity</h2>
+<p>Binary updating uses the stabilized-floor adaptation count. Without
+an explicit partition record, the first adaptation-count entries of
+target_order form the adaptation set and the remaining entries form the
+selection-validation set. When target_order is omitted, ordinary and
+grouped binary workflows use supplied row order; chronological binary
+workflows order by declared observation time. All applicable group,
+identity and information-availability restrictions still apply. Explicit
+partitions must have the required sizes. Ordinary binary tuning assigns
+fold identities cyclically in the supplied fitting-set order, using five
+folds by default or fewer when required by sample size. The default fold
+count is min(5, n); explicit ordinary specifications may choose a
+supported fold count. Determinism establishes repeatability, not
+statistical representativeness. Outcome-, risk-score- or
+subgroup-ordered observations can produce unsuitable partitions or
+folds. For exchangeable observations, a scientifically justified random
+ordering or explicit fold assignment may be supplied. Do not
+indiscriminately shuffle temporal or dependent data. Use compatible
+chronological or grouped validation plans where appropriate and respect
+all declared information availability restrictions. Binary allocation
+RNG registries are unsupported.</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>profile <span class="ot">&lt;-</span> <span class="fu">rs_sensitivity</span>(sx, sy, tx, ty,</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>                          <span class="at">allocations =</span> <span class="fu">c</span>(<span class="fl">0.5</span>, <span class="fl">0.75</span>),</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>                          <span class="at">target_order =</span> <span class="dv">1</span><span class="sc">:</span><span class="dv">40</span>,</span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>                          <span class="at">lambda =</span> penalties)</span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>profile<span class="sc">$</span>decisions</span></code></pre></div>
+<pre><code>##   allocation adaptation_n validation_n rule selected
+## 1       0.50           20           20    F        E
+## 2       0.50           20           20    G        E
+## 3       0.75           30           10    F        E
+## 4       0.75           30           10    G        E</code></pre>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>profile<span class="sc">$</span>candidates</span></code></pre></div>
+<pre><code>##    allocation candidate penalty validation_mse
+## 1        0.50         A   0.001     0.26907486
+## 2        0.50         B   0.001     0.07145785
+## 3        0.50         C   0.001     0.26907486
+## 4        0.50         D   0.010     0.19987177
+## 5        0.50         E   0.001     0.02846762
+## 6        0.75         A   0.001     0.24498216
+## 7        0.75         B   0.001     0.04106643
+## 8        0.75         C   0.001     0.24498216
+## 9        0.75         D   0.010     0.09416430
+## 10       0.75         E   0.001     0.02165717</code></pre>
+</div>
+<div id="reporting-and-auditing" class="section level2">
+<h2>Reporting and auditing</h2>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>tables <span class="ot">&lt;-</span> <span class="fu">rs_report</span>(<span class="at">fit =</span> fit, <span class="at">profile =</span> profile,</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>                    <span class="at">display =</span> <span class="cn">FALSE</span>, <span class="at">plots =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
+<pre><code>## 
+## ================================================================ 
+## ridgeShift - STATISTICAL RESULTS AND INTERPRETATION
+## ================================================================ 
+## 
+## 1. Candidate performance
+## ---------------------------------------------------- 
+##  Strategy           Description Validation_MSE Ridge_Penalty Selected_By
+##         A         Retain source        0.26907         0.001           -
+##         B Recalibrate intercept        0.07146         0.001           -
+##         C Retune source penalty        0.26907         0.001           -
+##         D          Pooled ridge        0.22096         0.001           -
+##         E     Target-only ridge        0.04268         0.010        F, G
+## 
+## Interpretation:
+## Strategy E has the lowest held-out validation MSE (0.04268). The reported ridge
+## penalties describe the regularization selected for each candidate. These values
+## assess validation performance within this fitted split; they are not exact
+## target-population risks. 
+## 
+## 2. Model selection
+## ---------------------------------------------------- 
+##              Rule Selected          Strategy Validation_MSE
+##   Minimum MSE (F)        E Target-only ridge        0.04268
+##  Conservative (G)        E Target-only ridge        0.04268
+## 
+## Interpretation:
+## Both selection rules choose Strategy E (Target-only ridge). The minimum-MSE and
+## conservative rules agree for this fitted split. 
+## 
+## 3. Allocation decisions
+## ---------------------------------------------------- 
+##  Allocation Adaptation_N Validation_N             Rule Selected
+##         50%           20           20  Minimum MSE (F)        E
+##         50%           20           20 Conservative (G)        E
+##         75%           30           10  Minimum MSE (F)        E
+##         75%           30           10 Conservative (G)        E
+##           Strategy
+##  Target-only ridge
+##  Target-only ridge
+##  Target-only ridge
+##  Target-only ridge
+## 
+## Interpretation:
+## At 50%, both rules select Strategy E. At 75%, both rules select Strategy E. These
+## results describe how the selected strategy changes with the adaptation-validation
+## allocation in this example. They do not establish an optimal allocation. 
+## 
+## 4. Allocation candidate performance
+## ---------------------------------------------------- 
+##  Allocation Candidate              Strategy Validation_MSE Ridge_Penalty
+##         50%         A         Retain source        0.26907         0.001
+##         50%         B Recalibrate intercept        0.07146         0.001
+##         50%         C Retune source penalty        0.26907         0.001
+##         50%         D          Pooled ridge        0.19987         0.010
+##         50%         E     Target-only ridge        0.02847         0.001
+##         75%         A         Retain source        0.24498         0.001
+##         75%         B Recalibrate intercept        0.04107         0.001
+##         75%         C Retune source penalty        0.24498         0.001
+##         75%         D          Pooled ridge        0.09416         0.010
+##         75%         E     Target-only ridge        0.02166         0.001
+## 
+## Interpretation:
+## At 50%, Strategy E has the lowest validation MSE (0.02847). At 75%, Strategy E has
+## the lowest validation MSE (0.02166). Each comparison is made among candidates
+## evaluated at the same allocation. Validation losses across different allocations
+## should not automatically be interpreted as comparable estimates of population risk.</code></pre>
+<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>record <span class="ot">&lt;-</span> <span class="fu">rs_audit</span>(<span class="at">fit =</span> fit, <span class="at">profile =</span> profile, <span class="at">seed =</span> <span class="dv">2001</span>)</span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a><span class="fu">names</span>(tables)</span></code></pre></div>
+<pre><code>## [1] &quot;1. Candidate performance&quot;            &quot;2. Model selection&quot;                 
+## [3] &quot;3. Allocation decisions&quot;             &quot;4. Allocation candidate performance&quot;</code></pre>
+<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a><span class="fu">names</span>(record)</span></code></pre></div>
+<pre><code>## [1] &quot;metadata&quot;                 &quot;model_selections&quot;        
+## [3] &quot;candidate_validation_mse&quot; &quot;allocation_decisions&quot;    
+## [5] &quot;paired_risk_comparison&quot;   &quot;session_info&quot;            
+## [7] &quot;limitations&quot;</code></pre>
+<p>The ordinary Gaussian workflow illustrated here prints console tables
+even when display=FALSE; display controls its optional HTML
+presentation. Specialized Gaussian and binary results use their
+documented optional console presentation. Binary reporting with
+display=FALSE and plots=FALSE is silent, while display=TRUE uses the
+requested digits without rounding stored numerical results. The plots
+argument controls optional graphical display independently of display.
+The returned tables are available as an R object for further inspection.
+For reproducible noninteractive workflows use display=FALSE and
+plots=FALSE. Inspect the returned tables and use rs_audit for
+reproducibility information. Automatic interpretations describe the
+supplied statistical results. They do not establish an optimal
+allocation, external predictive superiority or formal significance.</p>
+</div>
+<div id="data-preparation-and-limitations" class="section level2">
+<h2>Data preparation and limitations</h2>
+<p>Predictors must be numeric matrices or all-numeric data frames with
+matching definitions. Use explicit consistent coding for categorical
+variables. Source and target predictor columns must agree in identity
+and order at fitting. Prediction checks the fitted names and aligns
+named new-data columns. Ordinary fitting requires finite predictors and
+responses. Diagnostic and maintenance workflows have explicit
+restrictions for unavailable predictors, missing assessment outcomes and
+pending responses. Pending binary outcomes are not recoded as
+non-events. Handle other missingness outside the package using a
+scientifically justified preprocessing plan. Fit data-dependent
+transformations only using information available to the relevant
+training stage. Do not estimate scaling, imputation or feature-selection
+transformations using held-out external outcomes or unavailable
+predictors. The ordinary raw-data fitting workflow requires at least
+five source rows, five adaptation rows and two validation rows. External
+source representations have information-dependent requirements.
+Individual validation configurations may impose stronger restrictions.
+Computational admissibility is not statistical adequacy. Raw-data
+updating requires source and labeled target observations. Supported
+canonical source representations may be used without individual
+historical source rows. Labeled target information is still required for
+adaptation and selection. Eligibility depends on the representation and
+the authorized validation design.</p>
+<p>Keep an independent external evaluation sample when assessing
+deployed predictive performance.</p>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>
