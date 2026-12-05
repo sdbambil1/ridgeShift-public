@@ -2150,7 +2150,7 @@ The exact Gaussian prediction-risk calculation requires population quantities th
 Extending the investigation to dependent observations and sparse binary outcomes would require attention to the uncertainty of the validation criterion.
 The conservative rule is not a calibrated hypothesis test, and neither selection rule explicitly accounts for the practical costs of unsuccessful updating and missed improvement.
 In sequential applications, these costs may accumulate across decision periods.
-The retained simulation records permit reconstruction of the reported results, but authentication of the original executed simulation driver remains necessary for independent regeneration.
+The retained simulation records permit reconstruction of the reported results. The original executed simulation driver is authenticated by matching its recorded digests to the retained reproducibility manifests; independent regeneration is therefore supported for the archived simulation design.
 
 The distinction between allocation and selection regret provides a basis for further development of model-updating procedures.
 Within the settings considered here, reducing the uncertainty associated with choosing a predictor warrants at least as much attention as refining the allocation of observations used to estimate it.
@@ -2180,7 +2180,7 @@ The ridgeShift package is hosted on GitHub at <https://github.com/sdbambil1/ridg
 
 The retained reproducibility archive contains the authenticated software release, historical generating manifest, original replication-level records, numerical fixtures, benchmark drivers, resource measurements, and independent reconstruction procedures. The original unsuccessful Gaussian glmnet comparisons and their corrected replacements are preserved.
 
-The reported statistical summaries and computational comparisons can be reconstructed from the retained evidence without refitting the historical models. Reconstruction of these summaries is distinguished from independent regeneration of the original simulation datasets, for which the exact executed historical driver remains unauthenticated. Additional reproducibility information is provided in [Supplement S5](#supp-s5).
+The reported statistical summaries and computational comparisons can be reconstructed from the retained evidence without refitting the historical models. The exact executed historical simulation driver is authenticated by matching its recorded digests to the retained reproducibility manifests. This simulation provenance does not extend to the Ames fitting script, which remains unauthenticated. Additional reproducibility information is provided in [Supplement S5](#supp-s5).
 The Q6 script, evidence object, report and SHA-256 manifest are retained in the archive with explicit 0.1.2 provenance. The current 0.4.2 numerical drivers, result tables, decimal reference implementation, execution log, environment record and acceptance register are retained under `publication/numerical_stability_recovery`; their 13-file manifest matches the independently recorded SHA-256.
 
 
@@ -2527,7 +2527,7 @@ Numerical equivalence establishes that the investigated implementations calculat
 
 The statistical experiments examine three related consequences of limited target information: the effect of fixed allocations on selected prediction risk, the value of selecting the allocation adaptively, and the reliability of the candidate selection rule.
 
-The experiments use authenticated replication-level records from ridgeShift 0.4.2. The original generating manifest has been recovered, and candidate risks and regret identities have been independently reconstructed from the retained records. The original executed simulation driver has not been authenticated. Inferential statements relying on its replication matching and random-number stream assignments remain conditional on the recorded design.
+The experiments use authenticated replication-level records from ridgeShift 0.4.2. The original generating manifest has been recovered, and candidate risks and regret identities have been independently reconstructed from the retained records. The original executed simulation driver is authenticated by the matching retained manifests. Inferential statements relying on its replication matching and random-number stream assignments remain conditional on the recorded design.
 
 
 \Needspace{5\baselineskip}
