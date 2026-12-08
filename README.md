@@ -56,7 +56,25 @@ Candidate eligibility depends on the supplied source representation. Missing inf
 
 ## Reproducibility
 
-The manuscript and package release are versioned together at 0.4.2. The publication directory contains the article source, rendered PDF, bibliography, figures, and supporting materials. The checked package source is also included in the project submission archive.
+The software release and manuscript preview concern version 0.4.2.
+The source package is independently installable. The [cross-platform package checks](https://github.com/sdbambil1/ridgeShift-public/actions/runs/47969063627)
+passed on Linux and Windows; a separate Linux check of the distributed
+source archive reported no errors or warnings and one CRAN new-submission NOTE.
+
+The publication directory contains a manuscript source, rendered preview,
+bibliography, figures, and the software archive. **It is not a complete
+manuscript reproduction bundle.** The executable manuscript also requires
+`data/fixed_selected_risk_54.csv`, the supporting tables under
+`data/rjournal_v042/`, and an authenticated research evidence archive
+(or an extracted evidence directory supplied through
+`RIDGESHIFT_EVIDENCE_ROOT`). These research inputs are not distributed
+in this public checkout. The rendered preview is provided for reading;
+source-to-PDF reproduction has not been independently established from
+this repository alone.
+
+Package checks establish software behavior under their tested conditions.
+They do not establish independent regeneration of the historical
+Monte Carlo experiments.
 
 ## License
 
