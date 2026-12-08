@@ -1,17 +1,17 @@
 ---
 title: 'ridgeShift: Model Updating, Selection and Target-Sample Allocation in R'
 abstract: >-
-  Updating a prediction model under distribution shift is a decision problem as well as an estimation problem. With few labeled target observations, the data used to improve candidate predictors are also the data used to decide whether an update should replace the existing model. We study this trade-off with ridgeShift, an R package that constructs candidate updates, compares them under a declared adaptation--validation allocation, and evaluates the selected predictor. Exact Gaussian risk provides two references: the best candidate available at an allocation and the best candidate across the investigated allocations. Their difference separates allocation regret from selection regret. Across the investigated designs, no adaptation fraction is uniformly best, and selection regret exceeds allocation regret in every adaptive configuration. A conservative rule avoids some larger losses by retaining the source predictor unless validation evidence is sufficiently clear, but it also misses beneficial updates. Numerical checks establish agreement with independent calculations for the tested fixtures, while the Ames application shows that the reported conclusion depends on the assessment loss. The contribution is a reproducible decision record for distinguishing candidate construction, candidate selection, and predictive assessment under a limited target-information budget.
+  An updated prediction model can fit the target sample more closely and still perform worse than the predictor it replaces. This problem is acute when the target sample must support both candidate construction and model selection. ridgeShift records that allocation explicitly. The package constructs five candidate updates, compares them under two validation rules, and evaluates the selected predictor under a declared target-information budget. Exact Gaussian risk separates loss due to the adaptation--validation allocation from loss due to candidate selection. Across the investigated designs, no adaptation fraction is uniformly best. Selection regret exceeds allocation regret in every adaptive configuration. A conservative rule reduces some harmful updates by retaining the source predictor when validation evidence is weak, but it also misses beneficial updates. Numerical checks agree with independent calculations on the tested fixtures. In the Ames application, the target-only candidate has the lowest held-out RMSE, whereas pooled ridge has the lowest MAE. The results support a decision record that keeps candidate construction, selection, and assessment distinct.
 author:
-- name: "Silas Bambil, Georgia State University, Atlanta, Georgia, United States"
+- name: "Silas Bambil"
   orcid: 0009-0002-5110-8102
   affiliation: Georgia State University
   address: Atlanta, Georgia, United States
-- name: "Shudeshna Nandy, Georgia State University, Atlanta, Georgia, United States"
+- name: "Shudeshna Nandy"
   orcid: 0009-0003-0071-971X
   affiliation: Georgia State University
   address: Atlanta, Georgia, United States
-- name: "Yasmeen Babagana, Georgia State University, Atlanta, Georgia, United States"
+- name: "Yasmeen Babagana"
   orcid: 0009-0001-9269-3427
   affiliation: Georgia State University
   address: Atlanta, Georgia, United States
@@ -22,6 +22,9 @@ header-includes:
 - |
   % RS-FINAL-LAYOUT
   \usepackage{etoolbox}
+  \makeatletter
+  \patchcmd{\@maketitle}{\@author}{\@author\\[2pt]\normalsize Department of Mathematics and Statistics, Georgia State University\\ Atlanta, Georgia, United States}{}{}
+  \makeatother
   \AtBeginDocument{%
     \fancyhf{}%
     \fancyheadoffset{0pt}%
@@ -528,15 +531,15 @@ paper_table <- function(x, ...) {
 
 # Introduction {#sec-introduction}
 
-An updated prediction model can perform worse than the model it replaces. A change in the conditional response mean may require only an intercept recalibration, whereas a change in the regression coefficients may require re-estimation. Target observations determine which updates can be fitted, but they do not determine whether an update should replace the existing predictor. That decision is consequential when the target sample is small because the same observations must support both candidate construction and comparison.
+An updated prediction model can perform worse than the model it replaces. A change in the conditional response mean may require only intercept recalibration. A change in the regression coefficients may require re-estimation. Target observations determine which updates can be fitted, but they do not determine whether an update should replace the existing predictor. That decision becomes difficult when the target sample is small because the same observations must support candidate construction and comparison.
 
-Prediction-model updating is usually formulated as an estimation problem. Recalibration, coefficient adjustment, model combination, and transfer learning provide different ways to construct a target predictor [@Su2018; @TianFeng2023; @Rauschenberger2023]. Other work addresses how much of an existing model should be changed, how uncertainty in comparative performance should be incorporated, and how validation information affects model selection [@Vergouwe2017; @Davis2019; @LarsenGoutte1999; @FengSimon2020]. These contributions do not resolve the joint decision faced here: how to divide a limited target sample between adaptation and validation, and how to separate the resulting allocation cost from the cost of selecting among the fitted candidates.
+Prediction-model updating is usually formulated as an estimation problem. Recalibration, coefficient adjustment, model combination, and transfer learning provide different ways to construct a target predictor [@Su2018; @TianFeng2023; @Rauschenberger2023]. Other work addresses how much of an existing model should be changed and how uncertainty in comparative performance should be incorporated [@Vergouwe2017; @Davis2019]. The model-selection literature describes the effect of limited validation information [@LarsenGoutte1999; @FengSimon2020]. These contributions leave open a joint decision: how should a limited target sample be divided between adaptation and validation, and how should the resulting allocation cost be separated from the cost of selecting among the fitted candidates?
 
-The distinction matters because a larger adaptation sample can improve the candidates while leaving too few observations for a precise validation comparison. An allocation can therefore produce better fitted predictors and a worse selected predictor. This is related to the finite-sample selection problem described by @CawleyTalbot2010, but adds an explicit decision about the information used to construct the candidates. Existing R packages supply important components, including regularized paths, source-informed estimation, model updating, and resampling [@Friedman2010; @glmtrans; @Rauschenberger2023; @predRupdate; @rsample]. They do not, however, record candidate construction, allocation, selection, and assessment as one decision process.
+The trade-off is direct. A larger adaptation sample can improve the candidates while leaving too few observations for a precise validation comparison. An allocation can therefore produce better fitted predictors and a worse selected predictor. This extends the finite-sample selection problem described by @CawleyTalbot2010 by making the information used for candidate construction an explicit decision. Existing R packages provide regularized paths, source-informed estimation, model updating, and resampling [@Friedman2010; @glmtrans; @Rauschenberger2023; @predRupdate; @rsample]. They do not record construction, allocation, selection, and assessment as one decision process.
 
-ridgeShift addresses this problem by comparing five updating strategies under a declared target-information budget. The candidate set ranges from retaining the source predictor to estimating from target observations alone. Two validation rules are compared: minimum-loss selection and a conservative rule that requires evidence of improvement before replacing the source predictor. For each allocation, the best risk among the candidates provides a within-allocation reference; the best reference across the investigated allocations provides a second benchmark. Their difference separates allocation regret from model-selection regret. The implementation supports Gaussian and binomial regression, fixed-alpha regularization, restricted source information, and chronological maintenance.
+ridgeShift turns this trade-off into an explicit decision record. It compares five updating strategies under a declared target-information budget. The candidate set ranges from retaining the source predictor to estimating from target observations alone. Two validation rules are compared: minimum-loss selection and a conservative rule that requires evidence of improvement before replacement. For each allocation, the best candidate risk provides a within-allocation reference. The best of those references provides a second benchmark across allocations. Their difference separates allocation regret from selection regret. The implementation also supports Gaussian and binomial regression, fixed-alpha regularization, restricted source information, and chronological maintenance.
 
-The investigation addresses the following research questions.
+We address three questions.
 
 (i) How does the allocation of target observations between adaptation and validation affect the prediction risk of the selected model?
 
@@ -550,20 +553,14 @@ The investigation addresses the following research questions.
 \begin{samepage}
 ```
 
-The contributions of this paper are as follows.
-
-(a) We decompose excess prediction risk into two components: allocation regret and model-selection regret.
-
-(b) We develop ridgeShift to implement and compare updating strategies under limited target information.
-
-(c) We examine the numerical accuracy, computational performance, and statistical properties of these procedures through comparisons with independently implemented numerical references, simulations, and an empirical application.
+The contribution is to make the updating decision itself the object of analysis. We separate excess prediction risk caused by the adaptation--validation allocation from excess risk caused by selecting among the available candidates. ridgeShift implements that separation under a declared target-information budget and retains the candidate, validation, and assessment records needed to inspect it. We then check the implementation against independent numerical references and evaluate the resulting decisions in simulations and an empirical application. The contribution is therefore a reproducible comparison of updating decisions, not a claim that the underlying regression fits are new.
 
 ```{=latex}
 \end{samepage}
 ```
 
 
-The paper begins with the decision being made: retain the existing predictor or replace it with one constructed from the target sample. \hyperref[sec-framework]{Section 2} defines the candidates, validation rules, target risk, and regret decomposition. \hyperref[sec-computation]{Section 3} describes the fitted objects and the numerical calculations they retain. \hyperref[sec-software]{Section 4} works through candidate construction, selection, assessment, allocation sensitivity, restricted source information, binary outcomes, distribution diagnostics, chronological maintenance, and comparisons with related R software. \hyperref[sec-numerical]{Section 5} reports numerical agreement, computational cost, and statistical behavior. \hyperref[sec-ames-application]{Section 6} applies the workflow to Ames Housing. The supplementary sections contain the detailed simulation tables and reproducibility records.
+The manuscript follows the decision from definition to evidence. \hyperref[sec-framework]{Section 2} defines the candidates, validation rules, target risk, and regret decomposition. \hyperref[sec-computation]{Section 3} shows what the fitted objects retain and how the calculations are performed. \hyperref[sec-software]{Section 4} applies the workflow to Gaussian, binary, restricted-source, allocation, and chronological settings. \hyperref[sec-numerical]{Section 5} checks numerical agreement before reporting computational and statistical results. \hyperref[sec-ames-application]{Section 6} applies the decision to Ames Housing. The supplementary sections provide detailed tables and reproducibility records.
 
 \Needspace{5\baselineskip}
 
@@ -575,7 +572,7 @@ The paper begins with the decision being made: retain the existing predictor or 
 
 ## Candidate estimation {#sec-candidates}
 
-Let $\mathcal D_S=\{(x_i^S,y_i^S)\}_{i=1}^{n_S}$ and $\mathcal D_T=\{(x_i^T,y_i^T)\}_{i=1}^{n_T}$ denote labeled observations from source and target populations $P_S$ and $P_T$. The two samples contain a common set of $p$ predictors on compatible scales. The target population may differ in its predictor distribution, its conditional response distribution, or both.
+Let $\mathcal D_S=\{(x_i^S,y_i^S)\}_{i=1}^{n_S}$ and $\mathcal D_T=\{(x_i^T,y_i^T)\}_{i=1}^{n_T}$ denote labeled observations from source and target populations $P_S$ and $P_T$. Both samples contain the same $p$ predictors. The predictors must use compatible scales. The target population may differ in its predictor distribution, its conditional response distribution, or both.
 
 For continuous outcomes, the ridge estimator [@HoerlKennard1970] used in ridgeShift minimizes
 
@@ -602,7 +599,7 @@ The ordinary Gaussian workflow requires at least five source observations, five 
 Let $\widehat\theta_S(\lambda)$ denote the source ridge fit at penalty $\lambda$, including its intercept. Let $\widehat\lambda_S$ denote the penalty selected using source cross-validation. The five candidate procedures use this source information in different ways.
 
 
-The candidate-specific information requirements are summarized in the following table.
+Table 1 summarizes the information required by each candidate procedure.
 
 ```{r reconstructed-candidates, echo=FALSE}
 paper_table(
@@ -648,7 +645,7 @@ Candidate C selects a predictor along the existing source penalty path. For a fi
 \label{eq:candidates-4}
 \end{equation}
 
-The candidate uses target observations to select an existing source fit rather than re-estimate its coefficients. Candidates D and E instead estimate regularized predictors from the pooled source-adaptation sample and the adaptation sample alone, respectively. Penalties for the source, pooled and target-only fits are selected using internal cross-validation; the ordinary Gaussian default uses five folds.
+Candidate C uses target observations to select an existing source fit. It does not re-estimate the coefficients. Candidate D estimates a regularized predictor from the pooled source and adaptation samples. Candidate E estimates a predictor from the adaptation sample alone. Internal cross-validation selects the penalties for these fits. The ordinary Gaussian default uses five folds.
 
 These candidates are not a universal ordering of updating procedures. Their suitability depends on the source-target relationship, the available information and the precision of the fitted models.
 
@@ -711,7 +708,7 @@ If no updating candidate is eligible, retention remains the available decision.
 
 The same candidate fits and validation observations are supplied to both rules. Their differences consequently concern the decision criterion rather than alternative estimation samples.
 
-We formulate Rule G as a retention-oriented adaptation of the one-standard-error principle. The conventional one-standard-error rule favors model parsimony [@HastieTibshiraniFriedman2009], while related modifications account for uncertainty in comparative model performance [@YatesRichardsBrook2021]. Our formulation instead favors retention of the existing source predictor. Using paired validation-loss differences, Rule G adopts the best available updating candidate only when its observed mean improvement over retention exceeds one estimated standard error. It is not a test with controlled type I error: the same validation observations identify the best updating candidate and estimate its improvement. Moreover, the conventional standard error does not explicitly account for dependence among validation observations.
+Rule G adapts the one-standard-error principle to a retention decision. The conventional rule favors a simpler model [@HastieTibshiraniFriedman2009]. Related procedures account for uncertainty in comparative model performance [@YatesRichardsBrook2021]. Our rule instead favors the existing source predictor. It adopts the best updating candidate only when its mean paired improvement over retention exceeds one estimated standard error. Rule G is not a test with controlled type I error. The same validation observations identify the updating candidate and estimate its improvement. The standard error also does not account explicitly for dependence among validation observations.
 
 
 \Needspace{5\baselineskip}
@@ -760,7 +757,7 @@ This expression permits exact prediction-risk calculations in simulations withou
 
 ## Allocation and selection regret {#sec-regret}
 
-For replication $r$, allocation $a$, and candidate $k$, write
+The risk expression provides the quantity that selection seeks to reduce. The regret decomposition separates losses caused by allocation from losses caused by choosing among available candidates. For replication $r$, allocation $a$, and candidate $k$, write
 
 \begin{equation}
 R_{r,a,k}=R_T(\widehat f_{r,a,k}).
@@ -804,42 +801,34 @@ Both regret components are nonnegative and are calculated within the same replic
 
 
 
-Both oracle references are retrospective and replication-specific. Their construction uses the population risks of the realized candidate predictors, which are unavailable to the updating procedure at its decision point. In particular,
+The regret decomposition is useful only if its reference sets are kept in view. Both oracle references are retrospective and replication-specific. They use population risks of realized candidate predictors, which are unavailable at the decision point. In particular,
 \[
 E\left[\min_{a\in\mathcal A}R_{r,a}^{*}\right]
 \leq
 \min_{a\in\mathcal A}E\left[R_{r,a}^{*}\right].
 \]
-The expected risk of the retrospective allocation oracle can therefore be smaller than the minimum expected within-allocation oracle risk over fixed fractions. Allocation and selection regret measure discrepancies relative to the investigated reference sets, rather than improvements that an implementable decision rule could necessarily attain. Their relative magnitudes do not identify the causal effects of changing either decision.
+The expected risk of the retrospective allocation oracle can therefore be smaller than the minimum expected within-allocation oracle risk over fixed fractions. Allocation and selection regret measure discrepancies relative to the investigated reference sets. They do not measure improvements that an implementable rule could necessarily attain. Their magnitudes do not identify the causal effect of changing either decision.
 
-The allocation decision determines which fitted predictors are available for selection. The selection decision determines which predictor is retained from that set. The decomposition distinguishes these decisions without treating the allocation and selection procedures as independent stochastic mechanisms.
+The decomposition follows the order of the workflow. Allocation determines which fitted predictors are available. Selection determines which predictor is retained from that set. The two decisions are therefore distinguished without treating them as independent stochastic mechanisms.
 
-A procedure may have low allocation regret but substantial selection regret if it constructs suitable predictors that cannot be distinguished reliably using validation observations. This possibility motivates the statistical investigations below.
+A procedure may have low allocation regret but substantial selection regret if validation cannot distinguish suitable candidates. This possibility motivates the implementation and statistical checks that follow.
 
 
 
 
 \Needspace{5\baselineskip}
 
-# Software design and implementation {#sec-computation}
+# Recording the updating decision {#sec-computation}
 
-## Software design and architecture {#sec-design}
+## Decision record and information constraints {#sec-design}
 
-The implementation of ridgeShift is organized around the updating decision rather than a particular regression estimator. Constructing candidate predictors, comparing them on target observations, and deciding whether to replace an existing predictor are treated as related but distinct operations. Five considerations guide the organization of the software.
+The implementation follows the order of the updating decision. It first determines which source information is available. It then constructs the eligible candidates, compares them on observations reserved for validation, and records the replacement decision. This order matters because a candidate cannot be compared under information that was unavailable when it was fitted.
 
-**Information availability.** Updating procedures differ in their source-information requirements. The function `rs_source_model()` represents the information supplied by the analyst. Candidate availability consequently depends on whether the information required for each procedure is accessible.
+The first constraint is information availability. Updating procedures require different representations of the source fit. `rs_source_model()` records what the analyst supplies, so the candidate set reflects accessible information rather than a nominal list of procedures. The second constraint is separation of fitting and comparison. Adaptation observations construct the candidates, while validation observations compare them. Penalty tuning uses only the construction data. The third constraint is auditability. Fitted objects retain coefficients, tuning records, predictions, observation-level losses, and decisions under F and G. The analyst can therefore inspect why a candidate was available and why it was selected. Gaussian paths also reuse one decomposition across the penalty grid. The benchmark measures the resulting runtime rather than assuming that algebraic reuse is always faster. Finally, chronological maintenance records when predictors and responses became available. If a decision cannot be made at a given period, the deployed predictor is not changed by default.
 
-**Separation of estimation and selection.** The adaptation observations construct the candidates; the validation observations compare them. Penalty tuning for a candidate uses only the observations assigned to its construction. The allocation can therefore be changed without silently reusing validation outcomes during fitting.
+The cross-sectional workflow diagram shows the ordinary update sequence. Source information and the adaptation sample determine which candidates A--E can be constructed. Both rules use the same validation observations. Assessment occurs after selection on observations that did not determine the decision.
 
-**Decision transparency.** The fitted object retains candidate coefficients, tuning records, validation predictions, observation-level losses, and the decisions under F and G. The result is an auditable decision record, not only a selected coefficient vector.
-
-**Computational reuse.** Gaussian ridge paths reuse one decomposition of the fitting sample across the penalty grid. This avoids refactoring the same design matrix for every penalty, while leaving the measured runtime comparison to the benchmark rather than to the algebra.
-
-**Chronological integrity.** A completed dataset contains information that may not have been available at an earlier decision date. The maintenance interface records observation dates, predictor and response availability, decision periods, deployment, and assessment. If a decision cannot be made at a period, the deployed predictor is not changed by default.
-
-The cross-sectional workflow diagram shows the ordinary update sequence. Source information and the adaptation sample determine which of A--E can be constructed. The same validation observations are supplied to F and G. Assessment occurs after selection on observations that did not determine the decision.
-
-```{r rs-software-architecture, echo=FALSE, dev="pdf", fig.width=7.1, fig.height=3.8, fig.pos="H", out.width="98%", fig.cap="Organization of candidate estimation, validation-based selection and predictive assessment in ridgeShift. Allocation sensitivity repeats the construction and selection workflow at specified fractions."}
+```{r rs-software-architecture, echo=FALSE, dev="pdf", fig.width=7.1, fig.height=3.8, fig.pos="H", out.width="98%", fig.cap="Candidate construction, validation-based selection, and assessment in ridgeShift. Allocation sensitivity repeats the sequence at specified fractions."}
 local({
 
   grid::grid.newpage()
@@ -966,14 +955,14 @@ local({
 })
 ```
 
-`rs_sensitivity()` repeats the construction and selection steps at specified adaptation fractions. `rs_shift()` and `rs_maintain()` answer different questions: source--target discrepancy and sequential availability. They are not required for an ordinary cross-sectional update.
+`rs_sensitivity()` repeats construction and selection at specified adaptation fractions. Source--target discrepancy diagnostics and sequential availability address different analyses. They are not required for an ordinary cross-sectional update.
 
 
-## Numerical implementation {#sec-numerical-implementation}
+## Numerical calculations {#sec-numerical-implementation}
 
 ### Gaussian ridge paths {#sec-svd}
 
-The Gaussian implementation begins with the ridge objective in Equation \ref{eq:candidates-1}.
+The candidate objective determines the numerical calculation. For Gaussian fits, the implementation begins with the ridge objective in Equation \ref{eq:candidates-1}.
 
 
 A direct implementation of the Gaussian ridge estimator could solve a separate penalized normal-equation system for every penalty. For centered predictors $X_c$ and response $y_c$, these equations are
@@ -1010,9 +999,9 @@ with intercept
 \label{eq:svd-4}
 \end{equation}
 
-A decomposition calculated once for a fitting sample is reused over its penalty grid. The implementation therefore avoids explicitly solving a new penalized normal-equation system for every penalty. The saving matters most when source paths are refit for retuning or repeated allocation comparisons.
+A decomposition calculated once for a fitting sample is reused over its penalty grid. The implementation therefore avoids solving a new penalized normal-equation system for every penalty. This reuse matters when source paths are refit for retuning. It also matters in repeated allocation comparisons.
 
-For a dense matrix, a thin SVD has arithmetic cost on the order of $np\min(n,p)$, followed by matrix-vector operations for additional penalties. A cached-cross-product Cholesky implementation instead constructs the cross-products and factors a separate penalized system for each penalty. Their relative computational costs depend on matrix dimensions, penalty-grid length and implementation details.
+For a dense matrix, a thin SVD has arithmetic cost on the order of $np\min(n,p)$. Additional penalties then require matrix-vector operations. A cached-cross-product Cholesky implementation constructs cross-products and factors a separate penalized system for each penalty. Relative cost depends on matrix dimensions, grid length, and implementation details.
 
 The reuse does not establish a general speed advantage. Runtime depends on the matrix dimensions, grid length, and comparator implementation; those quantities are measured below.
 
@@ -1058,7 +1047,7 @@ For positive-alpha estimation, the implementation also examines numerical optima
 
 ## Fitted objects and analytical interfaces {#sec-workflow}
 
-The principal interface, `rs_update()`, constructs the eligible candidates at a declared adaptation fraction and compares their validation losses. Gaussian, restricted-source, and binary fits use different classes, but they retain the same decision-relevant components.
+The fitted object must preserve enough information to explain the updating decision. `rs_update()` therefore constructs the eligible candidates at a declared adaptation fraction and compares their validation losses in one record. Gaussian, restricted-source, and binary fits use different numerical representations, but the record retains the same decision-relevant components.
 
 The table summarizes the information retained by the principal fitted objects.
 
@@ -1090,26 +1079,26 @@ knitr::kable(
 )
 ```
 
-Gaussian fits retain validation predictions in `validation_predictions`. Binary fits retain both linear predictors and probabilities in `validation_link` and `validation_probability`. The object also records the source representation, eligible candidates, validation design, regularization, and numerical status for the supplied configuration.
+For Gaussian fits, the record retains validation predictions in `validation_predictions`. For binary fits, it retains both linear predictors and probabilities in `validation_link` and `validation_probability`. These values allow the analyst to reconstruct the paired comparison without refitting the candidates. The object also records the source representation, eligible candidates, validation design, regularization, and numerical status.
 
 The observation-level losses reproduce the paired improvements used by G without refitting the candidates. `summary()` and `predict()` expose the fitted results, and supported objects provide graphical summaries through `plot()`.
 
-The allocation interface, `rs_sensitivity()`, extends candidate construction and selection across specified adaptation fractions. It retains the allocation-specific fits, candidate results and selection decisions. In the ordinary ordered-partition workflow, a common target ordering produces nested adaptation samples and corresponding validation samples. Validation losses at different fractions are consequently not independent assessment losses calculated on a common evaluation sample.
+The allocation question requires the same decision to be evaluated at more than one fraction. `rs_sensitivity()` repeats candidate construction and selection across the specified fractions and retains the fit and decision for each one. In the ordered-partition workflow, one target ordering produces nested adaptation and validation samples. Losses at different fractions are therefore not independent assessments on one common evaluation sample.
 
-The functions `rs_target_risk()` and `rs_compare_risk()` support prediction-risk evaluation when their information requirements are satisfied. Exact Gaussian risk requires the population quantities introduced above. In empirical applications, these quantities are generally unavailable, and predictive assessment instead requires observations excluded from candidate construction and selection.
+The selected predictor must then be assessed on a scale that was not used to choose it. `rs_target_risk()` and `rs_compare_risk()` support exact prediction-risk calculations when the required population quantities are available. In empirical applications those quantities are generally unavailable, so assessment uses observations excluded from candidate construction and selection.
 
-The additional interfaces include `rs_validation()` for specifying validation designs, `rs_shift()` for examining source-target distribution discrepancies, `rs_stability()` for investigating decision stability, and `rs_report()` and `rs_audit()` for reporting and recording analytical results.
+The same record also supports explicit validation designs, source--target diagnostics, stability checks, reports, and audit trails. These interfaces are useful when the information constraint changes, because they preserve the calculations needed to explain the decision. They are provided by `rs_validation()`, `rs_shift()`, `rs_stability()`, `rs_report()`, and `rs_audit()`.
 
 For chronological updating, `rs_maintain()` extends the framework to successive decision periods. Its returned object retains the decision schedule, period-specific results, model identities, deployment decisions and assessment records. The selected candidate and deployed predictor are distinguished so that an unavailable updating decision does not necessarily change the operational model.
 
-The interfaces keep the decision record comparable across information constraints, but they do not remove the assumptions required for estimation, validation, or assessment. The next section works through the ordinary Gaussian case.
+These interfaces preserve the decision record when the information constraint changes. They do not remove the assumptions required for estimation, validation, or assessment. The next section uses the ordinary Gaussian case to show how the record is constructed.
 
 
 \Needspace{5\baselineskip}
 
-# Using ridgeShift {#sec-software}
+# Using ridgeShift for an updating decision {#sec-software}
 
-A cross-sectional analysis starts with source information and labeled target data. ridgeShift constructs the eligible candidates, compares them on common validation observations, applies F or G, and then assesses the selected predictor using exact Gaussian risk or held-out observations. The example follows those steps in that order.
+A cross-sectional update has one operational question: does the target information justify replacing the source predictor? The answer requires a candidate set, a common validation comparison, and an assessment that is separate from selection. The examples below follow that sequence. Each example changes one information constraint or response assumption while keeping the decision record visible.
 
 
 
@@ -1199,7 +1188,7 @@ p <- sapply(c("F", "G"), function(q) {
 colMeans((p - test$y)^2)
 ```
 
-In this realization, E has the smallest validation MSE, but its mean improvement over A is 0.199 against a standard error of 0.212. F therefore selects E and G retains A. Exact risk favors F (1.077 versus 1.099), while the excluded assessment sample favors G (1.059 versus 1.113). The reversal is sampling variation, not evidence that either rule is generally better. Excluding the assessment observations prevents selection reuse; it does not remove uncertainty from the risk estimate.
+In this realization, E has the smallest validation MSE. Its mean improvement over A is 0.199. The corresponding standard error is 0.212. F therefore selects E. G retains A. Exact risk favors F (1.077 versus 1.099). The excluded assessment sample favors G (1.059 versus 1.113). The reversal is sampling variation. It is not evidence that either rule is generally better. Excluding the assessment observations prevents selection reuse. It does not remove uncertainty from the risk estimate.
 
 
 
@@ -1211,9 +1200,9 @@ In this realization, E has the smallest validation MSE, but its mean improvement
 The preceding fit uses one allocation. The same construction and selection steps can be repeated at other fractions to determine whether the decision changes.
 
 
-The allocation-specific decisions are summarized in The table.
+Table 3 summarizes the allocation-specific decisions.
 
-```{r reconstruction-profile, echo=TRUE, include=TRUE}
+```{r reconstruction-profile, echo=FALSE, include=TRUE}
 set.seed(2001)
 
 profile <- rs_sensitivity(
@@ -1260,6 +1249,7 @@ source_model <- rs_source_model(
   intercept = fit$coefficients[1, "A"]
 )
 
+set.seed(2001)
 restricted <- rs_update(
   source_model,
   target_x = T$x,
@@ -1273,12 +1263,12 @@ selected(restricted)
 
 Those coefficients support retention and intercept recalibration. Target-only estimation needs no source records. Source-path retuning and pooled estimation need information that the coefficient-only representation does not contain.
 
-Candidate availability is part of the decision. Removing source records changes the candidate set, so it also changes what F and G can compare. We removed C and D from the original validation-loss matrix without refitting. A, B, and E remained, and both rules still selected E. In this example, candidate availability alone does not explain the choice; the construction and tuning of the available candidates matter as well.
+Candidate availability is part of the decision. Removing source records changes the candidate set and therefore changes what F and G can compare. After resetting the reproducible seed, the restricted-source fit retained A, B, and E; F selected E, whereas G retained A. This agrees with the original paired comparison: removing C and D alone does not change G's decision because the A--E differences are unchanged. Candidate construction and tuning determine the decision only when the available candidates are refit or otherwise changed.
 
 
 \Needspace{5\baselineskip}
 
-## Binary prediction models {#sec-binary-example}
+## Binary prediction models and fixed-alpha regularization {#sec-binary-example}
 
 The decision sequence is unchanged for a binary response, but the fitting objective and validation loss are different.
 
@@ -1350,6 +1340,8 @@ Location discrepancies can indicate extrapolation or a change in population comp
 \Needspace{5\baselineskip}
 
 ## Chronological model maintenance {#sec-maintenance}
+
+The example contains two decision periods. At time 20, responses through $T19$ are available, while the response at $T20$ is delayed until time 21. The second-period update is therefore unavailable at its scheduled decision time, so the previously deployed predictor is carried forward.
 
 Sequential maintenance adds an information-timing constraint. A response recorded later cannot be used at an earlier decision merely because its predictors were already observed.
 
@@ -1475,7 +1467,7 @@ The carry-forward policy preserves the previously deployed model, so both period
 ## Relationship to existing R software {#sec-comparison}
 
 
-`glmnet` supplies regularized fits and paths, including the penalties used by `ridgeShift` [@Friedman2010]. `glmtrans` and `transreg` focus on constructing target predictors from source information in regularized regression [@glmtrans; @Rauschenberger2023]. `predRupdate` supplies procedures for validating and updating existing prediction models [@predRupdate]. `rsample` supplies general resampling tools [@rsample]. Their operations overlap, but they do not form one homogeneous benchmark class.
+The comparison concerns the complete decision record, not an isolated regression fit. Existing packages provide several component operations, but they address different problems. `glmnet` supplies regularized fits and paths, including the penalties used by `ridgeShift` [@Friedman2010]. `glmtrans` and `transreg` focus on constructing target predictors from source information in regularized regression [@glmtrans; @Rauschenberger2023]. `predRupdate` supplies procedures for validating and updating existing prediction models [@predRupdate]. `rsample` supplies general resampling tools [@rsample]. Their operations overlap, but they do not form one homogeneous benchmark class.
 
 
 The individual estimation operations can be assembled from existing R software. The contribution is their organization into an information-restricted decision record and the evaluation of that record, not a claim that the underlying regressions are unavailable elsewhere.
@@ -1582,16 +1574,16 @@ The example uses a single existing numerical fixture and does not establish pred
 
 # Numerical and statistical evaluation {#sec-numerical}
 
-We now test the implementation before using it to interpret predictive differences. Risk comparisons are meaningful only if the fitted candidates and selection calculations are correct, so the first stage compares the current implementation with independent calculations under matched fitting specifications.
+Verification precedes interpretation. Predictive comparisons are meaningful only when candidate fits and selection calculations are correct. We first compare the current implementation with independent calculations under matched specifications. We then examine computational cost, numerical stability, and the statistical behavior of the selection decisions.
 
-The version 0.4.2 checks cover source representations, shift diagnostics, validation specifications, binary estimation, fixed-alpha regularization, and chronological maintenance. Supplement S1 records the inputs and outcomes. A passed check establishes the specified behavior for those inputs; it is not evidence that one updating procedure predicts better than another.
+The version 0.4.2 checks cover source representations, shift diagnostics, validation specifications, binary estimation, fixed-alpha regularization, and chronological maintenance. Supplement S1 records their inputs and outcomes. These checks establish specified behavior for the tested inputs. They do not show that one updating procedure predicts better than another.
 
 
 \Needspace{5\baselineskip}
 
 ## Numerical agreement {#sec-numerical-agreement}
 
-The numerical evaluation changes one computational burden at a time: response family, source and target sample size, predictor dimension, and penalty-grid length. Both families use source--target pairs $(400,80)$, $(1000,200)$, and $(4000,800)$, dimensions $15$, $50$, and $100$, and grids of eight or 25 penalties.
+The numerical evaluation changes one computational burden at a time: response family, source and target sample size, predictor dimension, and penalty-grid length. We begin with agreement because later timing and risk comparisons are useful only for matched calculations. Both families use source--target pairs $(400,80)$, $(1000,200)$, and $(4000,800)$, dimensions $15$, $50$, and $100$, and grids of eight or 25 penalties.
 
 These settings produce 36 configurations from 18 generated fixtures. The eight-penalty grid is nested in the 25-penalty grid. Predictor columns are independent standard normal variables; the first ten source coefficients equal 0.25; and the target intercept is shifted by 0.3. Gaussian errors have variance one, while binary responses follow the stated logistic model. Forty additional predictor rows are used for prediction comparisons, not for estimating generalization error.
 
@@ -1623,7 +1615,7 @@ selected penalties using a numerical equality tolerance
 of $10^{-12}$ and requires identical selected candidates.
 
 
-The first Gaussian--glmnet comparison exposed a response-scaling mismatch. We corrected the reference by standardizing the response within each fitting sample, including internal folds, and transforming the coefficients back to the original units. We repeated the 36 affected comparisons; the 108 accepted comparisons and the frozen package were left unchanged.
+The first Gaussian--glmnet comparison exposed a response-scaling mismatch. We corrected the reference by standardizing the response within each fitting sample, including internal folds. We then transformed the coefficients back to the original units. We repeated the 36 affected comparisons. The 108 accepted comparisons and the frozen package were left unchanged.
 
 
 ```{r rs-v042-evaluation-setup, include=FALSE}
@@ -1655,7 +1647,7 @@ rs_pub_direction<-do.call(rbind,lapply(c("mean","q90","q95","q99","worst_5pct_me
 ```
 
 
-The table reports the final numerical-equivalence outcomes.
+Table 5 reports the final numerical-equivalence outcomes.
 
 ```{r rs-v042-scalability-status, echo=FALSE}
 rs_pub_rec <- file.path(rs_pub_new,"gaussian_glmnet_reconciliation")
@@ -1695,7 +1687,7 @@ Ratios below one favor the comparator. Measurements from different benchmark att
 
 
 
-The table summarizes matched computational resource ratios.
+Table 6 summarizes the matched computational resource ratios.
 
 ```{r rs-v042-scalability-ratios, echo=FALSE}
 rs_pub_ratio_summary <- function(file, label) {
@@ -1722,7 +1714,7 @@ paper_table(rs_pub_ratio_table,digits=3,
 ```
 
 
-The ratios do not establish a uniform efficiency advantage for ridgeShift. For Gaussian complete workflows, the median comparator-to-ridgeShift runtime ratios are 0.323 for Cholesky and 0.393 for glmnet. For binary workflows they are 0.688 for the independent Newton implementation and 0.056 for glmnet. The binary workflow is therefore slower than the matched glmnet workflow in this benchmark. Gaussian rankings vary by configuration; some path and complete-workflow calculations favor ridgeShift.
+The ratios do not establish a uniform efficiency advantage for ridgeShift. For Gaussian complete workflows, the median comparator-to-ridgeShift runtime ratios are 0.323 for Cholesky and 0.334 for glmnet. For binary workflows they are 0.688 for the independent Newton implementation and 0.056 for glmnet. Because values below one favor the comparator, ridgeShift is slower than both binary comparators in this benchmark. Gaussian rankings vary by configuration.
 
 Cumulative R-managed allocation activity is greater for ridgeShift at the median of each comparator-workload group, but this does not imply greater peak resident memory. For binary glmnet, the median cumulative-allocation ratio is 0.026 and the median peak-RSS ratio is 0.875. Allocation activity and peak RSS measure different resources; the benchmark does not identify the mechanism behind their divergence.
 
@@ -1734,7 +1726,7 @@ The configuration-specific runtime comparisons are shown in [Supplement S5](#sup
 
 ## Numerical stability {#sec-numerical-stability}
 
-Numerical stability was assessed separately from elapsed time. The historical Q6 investigation used the ridgeShift 0.1.2 baseline and retained three qualifications: scale imbalance, wide rank deficiency and the wider design were each marked `QUALIFIED_NUMERICAL_DISCREPANCY`, while the three machine-extreme penalties were not validated. We then authenticated a narrowly scoped ridgeShift 0.4.2 verification using the retained matrices and responses. At $\lambda=10^{-12}$, the SVD and equilibrated-QR calculations were compared with normwise backward-error diagnostics and independent decimal references.
+Ill-conditioned designs can produce small objective errors but large coefficient errors. We therefore compared the production SVD calculation with equilibrated QR on retained scale-imbalance matrices at $\lambda=10^{-12}$. The comparison used forward errors, normalized backward residuals, and independent decimal references. Earlier version-specific numerical qualifications and their manifests are retained in Supplement S5.
 
 For centered predictors $X_c$ and centered responses $y_c$, the ridge estimator minimizes
 \[
@@ -1746,11 +1738,11 @@ Equivalently, it solves the augmented least-squares problem
 \]
 If $D$ is the diagonal matrix of column norms of the augmented design, the equilibrated calculation solves the transformed system after replacing the design by $AD^{-1}$ and then returns $D^{-1}\hat\gamma$. This changes the numerical coordinates but not the penalized objective.
 
-The table reports the current-version forward and objective discrepancies. The normalized backward residual is the gradient norm divided by a scale based on the largest singular value of $X_c$, the penalty, the coefficient norm and $\|X_c^\top y_c\|_2$. It measures the perturbation of the penalized normal equations for which the computed solution is exact; it does not imply small coefficient error under severe conditioning. The recovery records show smaller coefficient, prediction, objective and normalized backward-residual discrepancies for equilibrated QR on the scale-imbalance fixture. These results concern the tested fixtures only; they do not establish universal QR superiority and the production SVD implementation is unchanged.
+Table 7 reports the current-version discrepancies. The normalized backward residual is the gradient norm divided by a scale based on the largest singular value of $X_c$, the penalty, the coefficient norm, and $\|X_c^\top y_c\|_2$. Because it measures equation perturbation rather than parameter accuracy, close objective agreement can conceal coefficient sensitivity. Equilibrated QR has smaller forward and normalized backward errors on this fixture, but the result does not establish universal QR superiority.
 
-Forward errors compare the computed solution with an independently implemented numerical reference. The normalized backward residual instead measures the perturbation of the penalized normal equations for which that solution is exact; objective agreement can therefore conceal coefficient sensitivity under severe conditioning. Column equilibration changes the numerical coordinates while preserving the original penalized objective and estimand.
+Forward errors compare the computed solution with an independently implemented numerical reference. Column equilibration changes the numerical coordinates while preserving the penalized objective and estimand. Production SVD remains unchanged because it reuses one decomposition across the penalty grid.
 
-The three current-version machine-extreme configurations ($\lambda=10^{-300}$, $1$, and $10^{300}$) were all rejected by the informative guard with the message ``Unsupported numerical scale in ridge factorization.'' Independent 80- and 110-decimal references for the scale-imbalance fixture passed; their relative agreement was $1.45390005\times10^{-79}$.
+The three current-version machine-extreme configurations used $\lambda=10^{-300}$, $1$, and $10^{300}$. The informative guard rejected all three with the message ``Unsupported numerical scale in ridge factorization.'' Independent 80- and 110-decimal references for the scale-imbalance fixture passed. Their relative agreement was $1.45390005\times10^{-79}$.
 
 ```{r numerical-stability-current, results='asis', echo=FALSE}
 q6 <- data.frame(
@@ -1776,20 +1768,36 @@ The computational findings concern the investigated ordinary cross-sectional rid
 
 ## Statistical evaluation {#sec-statistical}
 
-We evaluated fixed and adaptive allocation using retained ridgeShift 0.4.2 replication records. The fixed experiment compared three adaptation fractions across three target conditions and three target sample budgets. The adaptive experiment selected an allocation by five-fold cross-validation. The original simulation driver is authenticated by the retained manifests; paired and stream-based interpretations remain conditional on the recovered design.
+We evaluated fixed and adaptive allocation using retained ridgeShift 0.4.2 replication records. The fixed experiment crossed adaptation fractions $0.50$, $2/3$, and $0.80$ with three target conditions (no shift, intercept shift, and coefficient shift) and target budgets of 30, 80, and 200 observations. Each fixed scenario--budget--rule--allocation combination used 3,500 replications. The adaptive experiment selected an allocation by five-fold cross-validation and used 1,000 replications per scenario--budget--rule cell. The original simulation driver is authenticated by the retained manifests; paired and stream-based interpretations remain conditional on the recovered design.
 
-For fixed allocations, simultaneous intervals favored the smaller adaptation fraction in 48 of 54 contrasts, the larger fraction in four, and were inconclusive in two. The four contrasts favoring larger adaptation occurred under coefficient shift with the largest target budget. Adaptive allocation had lower risk in 12 of 54 comparisons, fixed allocation in nine, and 33 were inconclusive; these results do not show a consistent adaptive advantage.
+For fixed allocations, simultaneous intervals favored the smaller adaptation fraction in 48 of 54 contrasts. They favored the larger fraction in four, and two were inconclusive. All four contrasts favoring more adaptation occurred under coefficient shift with the largest target budget. In the separate adaptive-versus-fixed comparison, adaptive allocation had lower risk in 12 of 54 cases. Fixed allocation had lower risk in nine, and 33 were inconclusive. The results do not show a consistent adaptive advantage.
 
-Across all 18 adaptive configurations, selection regret exceeded allocation regret; selection accounted for 57.18% to 97.54% of mean total regret. Conservative selection reduced harmful updates but increased missed improvements. It identified an oracle candidate less frequently, yet had lower mean selection regret in 24 of 36 configurations and lower largest-five-percent mean regret in 28. These are design-specific results relative to retrospective finite-set oracles, not evidence that changing a decision rule would cause the corresponding risk change.
+Across all 18 adaptive configurations, selection regret exceeded allocation regret. Selection accounted for 57.18% to 97.54% of mean total regret. Conservative selection reduced harmful updates but increased missed improvements. It identified an oracle candidate less frequently, yet had lower mean selection regret in 24 of 36 configurations and lower largest-five-percent mean regret in 28. These results are relative to the retrospective finite-set oracles used in the study. They do not predict the effect of changing a decision rule.
 
-The full design, Monte Carlo precision, allocation contrasts, regret decomposition, and secondary selection-error analyses are reported in Supplement S8.
+The regret decomposition is the main statistical result. Figure 3 shows that selection regret is larger than allocation regret across the adaptive configurations. Table 8 shows the associated trade-off: the conservative rule reduces harmful updates while increasing missed improvements.
+
+For the summary below, a harmful update is a selected replacement whose risk exceeds retention by more than $10^{-9}$. A missed improvement occurs when retention is selected although another eligible candidate has lower risk by more than $10^{-9}$. Unconditional percentages use all decisions as the denominator. Conditional percentages use only updates or only retentions, respectively.
+
+```{r main-regret-evidence, echo=FALSE, results='asis', fig.cap="Mean allocation and selection regret across the 18 adaptive cells. The dashed line marks equal regret; bars show 1.96 Monte Carlo standard errors.", fig.pos="H", out.width="90%"}
+knitr::include_graphics("figures_v042_revision/adaptive-regret-decomposition.png")
+```
+
+```{r main-updating-errors, echo=FALSE}
+main_harm <- rs_pub_hsum[c("track", "rule", "n", "harm", "miss", "harm_cond", "miss_cond")]
+names(main_harm) <- c("Allocation", "Rule", "Decisions", "Harmful (%)", "Missed (%)", "Harmful | update (%)", "Missed | retain (%)")
+paper_table(main_harm, digits=2, caption="Harmful updates and missed improvements by allocation track and selection rule.", label="main-updating-errors")
+```
+
+The full design and precision calculations are reported in Supplement S8.
 
 \Needspace{5\baselineskip}
 
 # Application to Ames Housing data {#sec-ames-application}
-The preceding sections establish the decision and its computational checks. We now apply the same workflow to the Ames Housing data described by De Cock [@DeCock2011] to examine whether a prediction model developed using residential sales in one neighborhood should be retained or updated when observations become available from another neighborhood.
-The source sample comprises 443 North Ames properties and the target sample comprises 267 College Creek properties. The response is sale price, measured in thousands of U.S. dollars. The predictors are above-grade living area, overall quality, year built, garage capacity and basement area. Predictor standardization uses means and standard deviations calculated from the source sample.
-The target observations are partitioned into 40 adaptation, 40 validation, and 187 assessment observations. Candidate construction and selection use the first 80 labeled target observations; the remaining 187 are excluded from both operations. Because the source development observations are retained, all five candidates are available. At an adaptation fraction of 0.5, they are compared by squared-error loss on the common validation sample. We then inspect the retained fit without refitting the historical candidates.
+The numerical checks establish that the retained calculations behave as specified. The Ames data now provide a separate test of the decision itself: should a model developed in one neighborhood be retained when data arrive from another? We use the data described by De Cock [@DeCock2011].
+
+The source sample contains 443 North Ames properties, and the target sample contains 267 College Creek properties. Sale price is measured in thousands of U.S. dollars. We use above-grade living area, overall quality, year built, garage capacity, and basement area as predictors. Their means and standard deviations are calculated from the source sample.
+
+The target data contain 40 adaptation observations, 40 validation observations, and 187 assessment observations. Candidate construction and selection use the first 80 target observations; the remaining 187 are reserved for assessment. Retaining the source development observations makes all five candidates available. At an adaptation fraction of 0.5, we compare them by squared-error loss on the common validation sample and assess the selected decision on the held-out observations. The historical candidates are not refitted during this assessment.
 
 ```{r supplement-ames-setup-v042, include=FALSE}
 ames_candidates <- utils::read.csv(
@@ -2069,25 +2077,22 @@ caption = paste(
 )
 )
 ```
-E has lower RMSE than retention, whereas D (pooled ridge) has the lowest MAE. The five largest squared residuals account for 40.97\% of E's squared-error loss and 58.88\% of D's. E therefore avoids the largest squared errors but retains more moderate absolute deviations. This residual analysis is descriptive: it uses the retained coefficients and held-out observations, does not refit the historical models, and does not change the original selection.
-The analysis data and partition have previously been reproduced using AmesHousing version 0.0.4 and the recorded random-number configuration. The numerical results are reconstructed from the authenticated application archive during manuscript rendering. The exact historical script originally used to fit the models remains unauthenticated.
-This application concerns geographical transfer between two neighborhoods and a single target partition. It does not establish temporal model drift or the general superiority of target-only estimation. The target-population quantities required for exact prediction-risk and regret calculations are unknown.
+E has lower RMSE than retention. D, the pooled-ridge candidate, has the lowest MAE. The five largest squared residuals account for 40.97\% of E's squared-error loss. They account for 58.88\% of D's. E therefore has fewer extreme squared errors but more moderate absolute deviations. This residual analysis is descriptive. It uses the retained coefficients and held-out observations. It does not refit the historical models or change the original selection.
+The application concerns geographical transfer between two neighborhoods and one target partition. It does not establish temporal model drift or general predictive superiority. The target-population quantities required for exact prediction-risk and regret calculations are unknown.
 
 \Needspace{5\baselineskip}
 
 # Discussion and Conclusions {#sec-discussion}
 
-The results answer the paper's central question in two stages. First, allocation changes which candidates can be constructed, but no adaptation fraction was uniformly best. Smaller fractions often performed better in small target samples, while some coefficient-shift settings benefited from more observations for estimation. Adaptive allocation did not therefore provide a consistent advantage over the fixed fractions investigated.
+The experiments identify where the updating decision becomes uncertain. Allocation determines which candidates can be constructed, but no adaptation fraction was uniformly best. Smaller fractions often performed better in small target samples. Some coefficient-shift settings benefited from additional adaptation observations. Adaptive allocation therefore did not provide a consistent advantage over the fixed fractions investigated.
 
-Second, the regret decomposition shows that the main practical loss occurs when validation selects among imperfect candidates. Rule F and Rule G express different responses to that uncertainty: F pursues the lowest observed validation loss, whereas G requires clearer evidence before replacing the source predictor. The conservative rule can therefore avoid costly updates while missing some beneficial ones. The rules represent different costs of error, not a universal ranking.
+Selection creates the second source of loss. Validation must distinguish among candidates that were fitted under different information constraints. Rule F chooses the smallest observed validation loss. Rule G replaces the source predictor only when the paired improvement is sufficiently clear. The conservative rule avoids some costly updates, but it also misses some beneficial ones. The two rules encode different consequences of error; neither is uniformly preferable.
 
-This interpretation determines how the computational results should be read. Reusing the singular-value decomposition avoids repeated factorizations along a Gaussian ridge path, but the measured runtime did not consistently favor ridgeShift. Under severe scale imbalance, agreement in predictions or objective values did not certify coefficient accuracy: equilibrated QR had smaller forward and normalized backward errors in the retained fixture. The production SVD solver was not changed, and this fixture does not establish universal QR superiority. The binomial workflow passed the numerical-equivalence checks, although its cost increased more sharply with predictor dimension and penalty-grid length. The package is therefore a decision and verification workflow, not a uniformly faster replacement for established solvers.
+The numerical evidence limits what can be inferred from the predictive comparisons. Reusing the singular-value decomposition avoids repeated factorizations along a Gaussian ridge path, but the measured runtime did not consistently favor ridgeShift. Under severe scale imbalance, prediction and objective agreement did not certify coefficient accuracy. Equilibrated QR had smaller forward and normalized backward errors in the retained fixture. The production SVD solver was not changed because it reuses one decomposition across the penalty grid, whereas equilibrated QR would require repeated factorizations unless a separate reuse strategy were implemented. The fixture therefore supports a diagnostic warning for severe scale imbalance, not an automatic solver replacement. The binomial workflow passed the numerical-equivalence checks, although its cost increased more sharply with predictor dimension and penalty-grid length. These results support ridgeShift as a decision and verification workflow, not as a uniformly faster replacement for established solvers.
 
-The empirical application gives the same point a concrete interpretation. The target-only candidate selected by both rules had lower held-out RMSE than retention, while pooled ridge had the lowest MAE. The selected candidate therefore improved one reported criterion but not the other. The Ames result supports criterion-specific assessment; it does not establish predictive improvement in the abstract.
+The Ames application shows why the assessment criterion must be stated with the decision. Both rules selected the target-only candidate. That candidate had lower held-out RMSE than retention, while pooled ridge had the lowest MAE. The selected candidate therefore improved one reported criterion but not the other. The application concerns one geographical transfer and one target partition. It does not establish general predictive superiority or temporal model drift.
 
-That criterion-specific result also sets the scope of the broader conclusions. The simulation and application results remain conditional on the data-generating and assessment designs used here. Exact Gaussian prediction risk requires population quantities that are generally unavailable in applications. Dependence, sparse binary outcomes, and sequential use would change the uncertainty of the validation criterion. Rule G is not a calibrated hypothesis test, and neither rule assigns an explicit cost to a harmful update or a missed improvement. The regret benchmarks are retrospective: they compare the realized candidates and allocations, not the improvement attainable by a different implementable rule.
-
-These conditions return us to the practical implication. Improving the candidates is not enough if the validation sample cannot distinguish them reliably. Within the investigated scope, the main uncertainty lies at the selection step. The retained simulation records support reconstruction of the reported results, and the original simulation driver is authenticated against the reproducibility manifests. The workflow therefore recommends recording the allocation, candidate set, validation rule, assessment loss, and evidence for adoption together, rather than treating model updating as a fitting step followed by an informal choice.
+The conclusions remain conditional on the investigated designs. Exact Gaussian prediction risk requires population quantities that are generally unavailable. Dependence, sparse binary outcomes, and sequential use would change the uncertainty of validation. Rule G is not a calibrated hypothesis test, and the regret benchmarks compare realized candidates and allocations with retrospective finite-set references. The practical recommendation is procedural: record the allocation, candidate set, validation rule, assessment loss, and evidence for adoption together.
 
 \Needspace{5\baselineskip}
 
@@ -2110,7 +2115,7 @@ The ridgeShift package is hosted on GitHub at <https://github.com/sdbambil1/ridg
 
 The retained reproducibility archive contains the authenticated software release, historical generating manifest, original replication-level records, numerical fixtures, benchmark drivers, resource measurements, and independent reconstruction procedures. The original unsuccessful Gaussian glmnet comparisons and their corrected replacements are preserved.
 
-The reported statistical summaries and computational comparisons can be reconstructed from the retained evidence without refitting the historical models. The exact executed historical simulation driver is authenticated by matching its recorded digests to the retained reproducibility manifests. This simulation provenance does not extend to the Ames fitting script, which remains unauthenticated. Additional reproducibility information is provided in [Supplement S5](#supp-s5).
+The reported statistical summaries and computational comparisons can be reconstructed from the retained evidence without refitting the historical models. The exact executed historical simulation driver is authenticated by matching its recorded digests to the retained reproducibility manifests. For Ames, the archived verification script also authenticates the raw-data lineage, split, standardization, saved predictions, and assessment errors. The historical Ames fitting script itself was not retained. Additional reproducibility information is provided in [Supplement S5](#supp-s5).
 The Q6 script, evidence object, report and SHA-256 manifest are retained in the archive with explicit 0.1.2 provenance. The current 0.4.2 numerical drivers, result tables, decimal reference implementation, execution log, environment record and acceptance register are retained under `publication/numerical_stability_recovery`; their 13-file manifest matches the independently recorded SHA-256.
 
 
@@ -2171,6 +2176,11 @@ The supplements give the design and verification records needed to read the main
 
 The focused verification used an isolated ridgeShift 0.4.2 installation. Each driver applied an independent numerical calculation or a prespecified behavioral gate to its stated inputs. A gate count is a count of assertions, not a count of datasets or replications. The table records the scope and outcomes; the drivers, inputs, and logs are the evidence for those checks.
 
+```{=latex}
+\begin{samepage}
+```
+Table:  Focused version 0.4.2 capability checks.
+
 | Capability area | Verification evidence |
 |:---|:---|
 | Source models and paths | 18 gates passed; independent numerical comparisons were at floating-point precision |
@@ -2180,7 +2190,9 @@ The focused verification used an isolated ridgeShift 0.4.2 installation. Each dr
 | Fixed-alpha regularization | Gaussian and binomial workflows checked at $\alpha=0.5$ and $\alpha=1$, including KKT conditions and prediction and risk calculations |
 | Validation and uncertainty | 25 assertions passed, including IID, HAC, clustered covariance, chronology, availability, and separation checks |
 
-Table:  Focused version 0.4.2 capability checks.
+```{=latex}
+\end{samepage}
+```
 
 These checks establish the specified behavior for the tested cases. They do not compare runtime or memory use and do not establish external validity.
 
@@ -2374,7 +2386,7 @@ The runtime figure presents configuration-specific comparisons.
 }
 ```
 
-```{r rs-v042-scalability-plot, echo=FALSE, fig.width=7, fig.height=6, fig.cap="Matched comparator-to-ridgeShift full-workflow runtime ratios for the 25-penalty grid. Values above one favor ridgeShift. Each point uses measurements from the same benchmark attempt.", fig.pos="H", out.width="85%"}
+```{r rs-v042-scalability-plot, echo=FALSE, fig.width=7, fig.height=6, fig.cap="Matched full-workflow runtime ratios for the 25-penalty grid. Values above one favor ridgeShift; points use matched benchmark attempts.", fig.pos="H", out.width="85%"}
 rs_pub_times <- rs_pub_rt[rs_pub_rt$workload=="workflow" &
   rs_pub_rt$L==25,]
 stopifnot(nrow(rs_pub_times)==36L)
@@ -2450,14 +2462,9 @@ The recovery for the Ames application joins the retained analysis data, split ma
 \subsubsection*{S8. Detailed statistical evaluation}
 ```
 
-This section evaluates the selection rules using the risk and regret definitions given earlier.
+This section evaluates how limited target information affects allocation and candidate selection. The analysis uses the risk and regret definitions introduced in Sections 2 and 5. Numerical equivalence establishes compatible estimators and decisions for the investigated inputs; it does not establish that the resulting predictors are suitable for a new population.
 
-
-Numerical equivalence establishes compatible estimators and decisions for the investigated inputs. It does not establish that the resulting predictors are suitable for a new population.
-
-The experiments address three consequences of limited target information: fixed-allocation risk, the value of selecting the allocation adaptively, and the reliability of the candidate selection rule.
-
-The experiments use authenticated replication-level records from ridgeShift 0.4.2. The original generating manifest has been recovered, and candidate risks and regret identities have been independently reconstructed from the retained records. The original executed simulation driver is authenticated by the matching retained manifests. Inferential statements relying on its replication matching and random-number stream assignments remain conditional on the recorded design.
+The experiments address three related questions. How does risk change across fixed allocations? Does selecting the allocation from the target data improve risk? How often do the selection rules choose an unfavorable candidate? We answer these questions using authenticated replication-level records from ridgeShift 0.4.2. The generating manifest has been recovered, and candidate risks and regret identities have been reconstructed from the retained records. The original executed simulation driver is authenticated by matching manifests. Statements about replication matching and random-number streams therefore remain conditional on the recorded design.
 
 
 \Needspace{5\baselineskip}
@@ -2465,7 +2472,7 @@ The experiments use authenticated replication-level records from ridgeShift 0.4.
 
 
 The design is summarized using the aims, data-generating mechanisms, estimands, methods and performance measures structure of Morris et al. [@Morris2019]. The fixed experiment evaluates the prediction risk of the selected predictor at prespecified allocations. The adaptive experiment evaluates the additional decision of selecting the allocation from the available target observations.
-The table summarizes the common design and the differences between the two experiments.
+The following table identifies the design features shared by the two experiments and the features that differ.
 ```{r simulation-design-summary, echo=FALSE}
 knitr::kable(
 data.frame(
@@ -2508,7 +2515,7 @@ For a replication-level measure $Z_r$, the Monte Carlo standard error of its est
 \frac{s_Z}{\sqrt{B}},
 \]
 where $s_Z$ is its sample standard deviation across the $B$ replications. Paired comparisons use the standard deviation of the replication-level differences; comparisons between the independently generated fixed and adaptive experiments use independent-sample standard errors.
-The table summarizes the achieved Monte Carlo precision from the retained simulation summaries.
+The following table reports the achieved Monte Carlo precision from the retained summaries.
 ```{r simulation-mcse-summary, echo=FALSE}
 knitr::kable(
 data.frame(
@@ -2539,9 +2546,9 @@ position = "H",
 caption = "Ranges of achieved Monte Carlo standard errors across the investigated configurations."
 )
 ```
-These ranges describe the precision of the estimated simulation performance measures, rather than uncertainty about an individual fitted predictor. They describe the achieved precision and are not presented as retrospectively specified replication-count targets.
-For an unconditional decision-error probability $p$, the maximum Bernoulli Monte Carlo standard error under independent replications is $1/(2\sqrt{B})$. This gives bounds of 0.00845 and 0.01581 for the fixed and adaptive experiments, respectively. These bounds concern individual configurations. They do not apply directly to conditional probabilities, paired rule contrasts or pooled fixed-allocation counts.
-The historical simulation-driver limitation remains relevant to Monte Carlo uncertainty estimates that depend on replication matching and stream independence.
+These ranges describe the precision of the estimated simulation measures. They do not describe uncertainty about an individual fitted predictor, and they were not specified as replication-count targets before the experiments.
+For an unconditional decision-error probability $p$, the maximum Bernoulli Monte Carlo standard error under independent replications is $1/(2\sqrt{B})$. The resulting bounds are 0.00845 for the fixed experiment and 0.01581 for the adaptive experiment. These bounds concern individual configurations. They do not apply directly to conditional probabilities, paired rule contrasts, or pooled fixed-allocation counts.
+Monte Carlo uncertainty estimates that depend on replication matching and stream independence remain conditional on the recovered design and recorded stream assignments.
 
 ### Fixed adaptation-validation allocation {#sec-fixed-allocation}
 
@@ -2573,7 +2580,7 @@ These comparisons evaluate selected risk under the specified candidates, rules, 
 
 The figure summarizes the risk profiles across the three scenarios, budgets and selection rules.
 
-```{r v042-fixed-risk, echo=FALSE, fig.cap="Mean selected target risk by fixed adaptation fraction, scenario, target sample size, and validation rule. Points show replication means; vertical bars show plus or minus 1.96 Monte Carlo standard errors. These bars describe Monte Carlo error and are not the simultaneous intervals used for paired allocation contrasts.", out.width="92%", fig.pos="!htbp"}
+```{r v042-fixed-risk, echo=FALSE, fig.cap="Mean selected target risk by fixed adaptation fraction, scenario, sample size, and validation rule. Bars show 1.96 Monte Carlo standard errors; they are not the simultaneous contrast intervals.", out.width="92%", fig.pos="!htbp"}
 knitr::include_graphics("figures_v042_revision/fixed-risk-by-allocation.png")
 ```
 
@@ -2601,21 +2608,17 @@ The fraction with the smallest score was selected separately for F and G; ties w
 
 After allocation selection, the full target pool was randomly reordered to construct the final adaptation and validation samples at each fraction. Exact prediction risk was evaluated using the known target-population parameters. The fixed-allocation and adaptive experiments used distinct replication streams and different replication counts. Therefore, adaptive-minus-fixed risk comparisons are independent-sample comparisons, with 1,000 adaptive and 3,500 fixed replications per scenario--budget--rule--allocation combination. Welch comparisons, Holm-adjusted $p$-values, and Bonferroni simultaneous 95% intervals were used for the 54 prespecified contrasts.
 
-In these comparisons, adaptive allocation had lower selected risk than the fixed alternative in 12 of 54 cases; fixed allocation had lower risk in nine, and 33 were inconclusive. The results provide no consistent evidence that this adaptive procedure reduces risk relative to prespecified allocations. Inconclusive comparisons do not establish equivalence.
+Adaptive allocation had lower selected risk than the fixed alternative in 12 of 54 cases. Fixed allocation had lower risk in nine, and 33 comparisons were inconclusive. These counts provide no consistent evidence of an adaptive advantage; inconclusive comparisons do not establish equivalence.
 
 For each adaptive scenario--budget--rule cell, allocation regret is the excess risk of the selected allocation relative to the best investigated allocation-and-candidate combination. Selection regret is the excess risk of the selected candidate relative to the best candidate available at that selected allocation. These components sum to total regret relative to the finite allocation-and-candidate-set oracle.
 
 
-Mean selection regret exceeded mean allocation regret in all 18 adaptive configurations. Expressed as a percentage of mean total regret, the selection component ranged from 57.18\% to 97.54\%. The proportion is estimated as the ratio of the mean selection regret to the mean total regret, rather than the mean of replication-specific regret proportions.
-This decomposition identifies the larger component of observed excess risk relative to the retrospective finite-set oracle. It does not establish that improving the selection rule would produce a corresponding reduction in prediction risk. The components remain conditional on the investigated candidate procedures, allocation fractions and data-generating conditions. No separate hypothesis test of their differences is claimed. Uncertainty intervals for the ratio of component means would require accounting for covariance between the components.
+Mean selection regret exceeded mean allocation regret in all 18 adaptive configurations. Selection accounted for 57.18\% to 97.54\% of mean total regret. This percentage is the ratio of the two mean components, not the mean of replication-specific proportions.
+The decomposition identifies the larger component of excess risk relative to the retrospective finite-set oracle. It does not show that improving selection would produce the same reduction in prediction risk. The result is conditional on the candidate procedures, allocation fractions, and data-generating conditions. We do not test the difference between the two components. An interval for their ratio would also require the covariance between them.
 
-The fixed and adaptive experiments address different decisions. The fixed experiment compares allocation fractions on shared generated datasets. The adaptive experiment evaluates allocation selection and compares its selected risk with independently generated fixed-policy results. The results are specific to the studied data-generating conditions and do not imply a universally preferred allocation.
+The fixed and adaptive experiments address different decisions. The fixed experiment compares fractions on shared generated datasets. The adaptive experiment selects a fraction and compares its risk with independently generated fixed-policy results. Both comparisons are specific to the studied data-generating conditions.
 
-The figure compares the two mean regret components across the adaptive configurations.
-
-```{r v042-regret, echo=FALSE, fig.cap="Mean allocation regret versus mean selection regret across the 18 adaptive simulation cells. The dashed line marks equal regret. Horizontal and vertical bars show plus or minus 1.96 Monte Carlo standard errors for the corresponding component means.", out.width="92%", fig.pos="!htbp"}
-knitr::include_graphics("figures_v042_revision/adaptive-regret-decomposition.png")
-```
+Figure 3 in the main text provides the graphical comparison of the two mean regret components across the adaptive configurations.
 
 ```{=latex}
 \FloatBarrier
@@ -2632,7 +2635,7 @@ knitr::include_graphics("figures_v042_revision/adaptive-regret-decomposition.png
 
 ### Selection reliability and the consequences of selection errors {#sec-selection-reliability}
 
-The regret decomposition identifies candidate selection as an important contributor to mean total regret. This motivates a more detailed examination of the selection rules themselves.
+The regret decomposition identifies candidate selection as a substantial contributor to mean total regret. We therefore examine the selection rules in more detail.
 
 One measure of selection quality is the frequency with which a rule identifies a candidate attaining the within-allocation oracle risk. Another is the excess risk incurred when the selected candidate does not attain that reference.
 
@@ -2656,11 +2659,11 @@ D_r=R_{r,G}-R_{r,F}.
 \label{eq:selection-reliability-2}
 \end{equation}
 
-The estimated mean contrast is $\overline D$, with paired Monte Carlo standard error $s_D/\sqrt{N}$. Negative differences favor G. Bonferroni simultaneous intervals concern separate families of 27 fixed and nine adaptive contrasts. These secondary analyses are exploratory, and their paired interpretation remains conditional on authentication of the historical stream-generation procedure.
+The estimated mean contrast is $\overline D$, with paired Monte Carlo standard error $s_D/\sqrt{N}$. Negative differences favor G. Bonferroni simultaneous intervals concern separate families of 27 fixed and nine adaptive contrasts. These secondary analyses are exploratory, and their paired interpretation remains conditional on the recovered design and recorded stream assignments.
 
 
 
-The paired risk comparisons are summarized in The table.
+The paired risk comparisons are summarized in the following table.
 
 ```{r rs-v042-fg-inference, echo=FALSE}
 paper_table(as.data.frame.matrix(with(rs_pub_fg, table(track,direction))),
@@ -2668,13 +2671,13 @@ paper_table(as.data.frame.matrix(with(rs_pub_fg, table(track,direction))),
 ```
 
 
-Conservative selection has lower descriptive mean risk in 18 of the 27 fixed configurations and six of the nine adaptive configurations. Its relative advantage is more evident under small target budgets. Under intercept and coefficient shifts with larger budgets, some comparisons instead favor minimum-loss selection.
+The interval-direction counts in Table 16 are distinct from descriptive mean-risk rankings. Without requiring an interval to exclude zero, conservative selection has lower descriptive mean risk in 18 of the 27 fixed configurations and six of the nine adaptive configurations. Its relative advantage is more evident under small target budgets. Under intercept and coefficient shifts with larger budgets, some comparisons instead favor minimum-loss selection.
 
 Mean risk alone does not describe the severity of unfavorable selection. We therefore examine empirical upper quantiles of selection regret and the mean of its largest 5% of replication values. These tail summaries are descriptive; simultaneous statistical significance is not asserted for them.
 
 
 
-The table compares oracle identification and the severity of selection regret.
+The following table compares oracle identification with the severity of selection regret.
 
 ```{r rs-tail-directions, echo=FALSE}
 rs_pub_names <- c(mean="Mean selection regret",q90="90th percentile",q95="95th percentile",q99="99th percentile",worst_5pct_mean="Mean of largest 5%",oracle_hit_fraction="Oracle-hit frequency (higher is better)")
@@ -2689,7 +2692,7 @@ paper_table(rs_pub_d,caption="Number of configurations favoring each rule for se
 
 Rule F identifies an oracle candidate more frequently in all 36 configurations. Nevertheless, G produces smaller mean selection regret in 24 configurations and smaller mean regret among the largest 5% in 28.
 
-The results establish an important distinction within the investigated designs. Identifying an oracle candidate less frequently can be accompanied by smaller average excess risk and less severe unfavorable selection decisions. This is consistent with a conservative rule avoiding some costly updates rather than identifying the oracle more accurately.
+Oracle identification and decision quality need not coincide. A rule can identify the oracle candidate less often yet have smaller average excess risk and fewer severe unfavorable decisions. Here, that pattern is consistent with conservative selection avoiding some costly updates.
 
 
 
@@ -2748,13 +2751,7 @@ Unconditional frequencies use all decisions as the denominator. Conditional freq
 
 
 
-The table distinguishes unconditional and conditional updating-error frequencies.
-
-```{r rs-harmful-summary, echo=FALSE}
-rs_pub_table <- rs_pub_hsum[c("track","rule","n","harm","miss","harm_cond","miss_cond")]
-names(rs_pub_table)<-c("Allocation","Rule","Decisions","Harmful (%)","Missed (%)","Harmful | update (%)","Missed | retain (%)")
-paper_table(rs_pub_table,digits=2,caption="Frequencies of harmful updates and missed improvements, unconditional and conditional on the action taken.")
-```
+Table 8 in the main text gives the unconditional and conditional updating-error frequencies. This supplement does not duplicate that table; it records the definitions and the interpretation of the reported counts.
 
 
 Across the fixed configurations, harmful updates account for 26.28% of F decisions and 9.57% of G decisions. Missed improvements increase from 7.97% to 46.88%. The corresponding adaptive-experiment frequencies exhibit the same trade-off.

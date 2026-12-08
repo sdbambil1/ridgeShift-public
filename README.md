@@ -5,8 +5,8 @@
 ## Start here
 
 - [Install the 0.4.2 source package](publication/ridgeShift_0.4.2_RJournal/ridgeShift_0.4.2.tar.gz)
-- [Read the manuscript source](publication/ridgeShift_0.4.2_RJournal/ridgeShift_revised_v042_current_scope.Rmd)
-- [Read the rendered manuscript](publication/ridgeShift_0.4.2_RJournal/ridgeShift-current-scope-preview-workflowfit.pdf)
+- [Read the manuscript source](publication/ridgeShift_0.4.2_RJournal/ridgeShift-Model-Updating-Selection-and-Target-Sample-Allocation-in-R.Rmd)
+- [Read the rendered manuscript](publication/ridgeShift_0.4.2_RJournal/ridgeShift-Model-Updating-Selection-and-Target-Sample-Allocation-in-R.pdf)
 - [Browse the publication materials](publication/ridgeShift_0.4.2_RJournal/)
 
 ## Installation
