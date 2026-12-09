@@ -56,7 +56,7 @@ Candidate eligibility depends on the supplied source representation. Missing inf
 
 ## Reproducibility
 
-The software release and manuscript preview concern version 0.4.2.
+The software release and working manuscript concern version 0.4.2.
 The source package is independently installable. The [cross-platform package checks](https://github.com/sdbambil1/ridgeShift-public/actions/runs/47969063627)
 passed on Linux and Windows; a separate Linux check of the distributed
 source archive reported no errors or warnings and one CRAN new-submission NOTE.
@@ -79,3 +79,34 @@ Monte Carlo experiments.
 ## License
 
 MIT.
+
+## Research manuscript and citation
+
+[Model Updating, Selection and Target-Sample Allocation in R](publication/ridgeShift_0.4.2_RJournal/ridgeShift-Model-Updating-Selection-and-Target-Sample-Allocation-in-R.pdf)
+
+Silas Bambil, Shudeshna Nandy and Yasmeen Babagana.
+
+The manuscript describes the statistical methodology,
+simulation studies, numerical verification and
+applied workflows associated with ridgeShift 0.4.2.
+It is a working manuscript, not a published journal article.
+
+- [Manuscript source](publication/ridgeShift_0.4.2_RJournal/ridgeShift-Model-Updating-Selection-and-Target-Sample-Allocation-in-R.Rmd)
+- [Authenticated software archive](publication/ridgeShift_0.4.2_RJournal/ridgeShift_0.4.2.tar.gz)
+
+Suggested citation:
+
+Bambil, S., Nandy, S., and Babagana, Y. (2026). *ridgeShift: Model Updating, Selection and Target-Sample Allocation in R*. Working manuscript. Software version 0.4.2.
+
+## Research reproducibility
+
+This public repository provides the software,
+documentation, examples and current manuscript.
+It does not contain the complete private research
+evidence required to reproduce every manuscript result.
+
+The complete authenticated manuscript reproduction
+bundle and historical research evidence are maintained
+in the private research repository.
+
+Software archive SHA-256: `7ffa59ce172a64c0f6f42bbc2fed842ac3e86cee2d25f33d19ace3bef0b0831b`.
